@@ -1,7 +1,7 @@
 # ЛК БГИТУ — типовые команды.
-# Интерпретатор: сначала LK_VENV (рабочая копия вне iCloud), затем .venv, затем python3 —
+# Интерпретатор: сначала LK_VENV (постоянное окружение вне iCloud), затем .venv, затем python3 —
 # берётся первый, в котором есть Django. .venv в ~/Documents под iCloud ломается (Resource deadlock).
-LK_VENV ?= $(HOME)/.hermes/cache/scratch/lk-run/.venv
+LK_VENV ?= $(HOME)/Hermes/venvs/bgitu
 PY ?= $(shell for p in "$(LK_VENV)/bin/python" .venv/bin/python python3 python; do \
         $$p -c 'import django' >/dev/null 2>&1 && { echo $$p; break; }; done)
 PORT ?= 8010

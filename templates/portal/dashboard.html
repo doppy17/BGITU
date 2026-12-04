@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% load bgitu %}
 {% block title %}Обзор{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% asset 'css/courses.css' %}">{% endblock %}
 {% block content %}
 {% url 'schedule:schedule' as sched_url %}
 {% url 'education:course_create' as create_url %}
@@ -12,6 +13,24 @@
 </header>
 
 <section class="stat-strip" aria-label="Сводка по учёбе">
+{% if is_teacher %}
+  <div class="stat">
+    <b>{{ teaching_stats.courses }}</b>
+    <small>{% if teaching_stats.courses == 1 %}дисциплина{% elif teaching_stats.courses > 1 and teaching_stats.courses < 5 %}дисциплины{% else %}дисциплин{% endif %}</small>
+  </div>
+  <div class="stat">
+    <b>{{ teaching_stats.students }}</b>
+    <small>{% if teaching_stats.students == 1 %}студент на курсах{% elif teaching_stats.students > 1 and teaching_stats.students < 5 %}студента на курсах{% else %}студентов на курсах{% endif %}</small>
+  </div>
+  <div class="stat">
+    <b>{{ teaching_stats.assignments }}</b>
+    <small>{% if teaching_stats.assignments == 1 %}задание создано{% elif teaching_stats.assignments > 1 and teaching_stats.assignments < 5 %}задания создано{% else %}заданий создано{% endif %}</small>
+  </div>
+  <div class="stat">
+    <b>{{ teaching_stats.pending }}</b>
+    <small>{% if teaching_stats.pending == 1 %}работа на проверке{% elif teaching_stats.pending > 1 and teaching_stats.pending < 5 %}работы на проверке{% else %}работ на проверке{% endif %}</small>
+  </div>
+{% else %}
   <div class="stat">
     <b>{% if average %}{{ average }}{% else %}—{% endif %}</b>
     <small>{% if grades_count %}средний балл по {{ grades_count }} оценкам{% else %}оценок пока нет{% endif %}</small>
@@ -28,10 +47,11 @@
     <b>{{ stipend.total }} ₽</b>
     <small>{% if stipend.boosted %}стипендия, повышенная{% else %}стипендия, прогноз за месяц{% endif %}</small>
   </div>
+{% endif %}
 </section>
 
 <!-- ============ 01 · Ближайшие занятия (студент) ============ -->
-{% if not teaching %}
+{% if not is_teacher %}
 <section class="panel" aria-labelledby="ovLessonsTitle">
   <header class="panel__head">
     <div class="panel__title">
@@ -59,7 +79,7 @@
 {% endif %}
 
 <!-- ============ 02 · Дисциплины и рейтинг ============ -->
-{% if not teaching %}
+{% if not is_teacher %}
 <section class="panel" aria-labelledby="ovStudyTitle">
   <header class="panel__head">
     <div class="panel__title">
@@ -100,7 +120,7 @@
 {% endif %}
 
 <!-- ============ 03 · Задания к сдаче ============ -->
-{% if not teaching %}
+{% if not is_teacher %}
 <section class="panel" aria-labelledby="ovTasksTitle">
   <header class="panel__head">
     <div class="panel__title">
@@ -129,7 +149,7 @@
 {% endif %}
 
 <!-- ============ 01 · Мои дисциплины (преподаватель) ============ -->
-{% if teaching %}
+{% if is_teacher %}
 <section class="panel" aria-labelledby="ovTeachTitle">
   <header class="panel__head">
     <div class="panel__title">

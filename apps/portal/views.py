@@ -144,11 +144,23 @@ def dashboard(request):
         if not role_can(user, 'can_create_courses')
         else None
     )
+    is_teacher = role_can(user, 'can_create_courses')
     teaching = None
-    if role_can(user, 'can_create_courses'):
+    teaching_stats = None
+    if is_teacher:
         from apps.education.models import Course
 
-        teaching = Course.objects.filter(teacher=user).annotate(students_count=Count('enrollments'))
+        teaching = list(
+            Course.objects.filter(teacher=user).annotate(students_count=Count('enrollments'))
+        )
+        teaching_stats = {
+            'courses': len(teaching),
+            'students': sum(course.students_count for course in teaching),
+            'assignments': Assignment.objects.filter(course__teacher=user).count(),
+            'pending': Submission.objects.filter(
+                assignment__course__teacher=user, status=Submission.STATUS_SUBMITTED
+            ).count(),
+        }
 
     submitted_ids = Submission.objects.filter(student=user).values_list('assignment_id', flat=True)
     pending_assignments = (
@@ -180,7 +192,9 @@ def dashboard(request):
         'grades_count': len(grades),
         'debts': debts,
         'courses': courses,
+        'is_teacher': is_teacher,
         'teaching': teaching,
+        'teaching_stats': teaching_stats,
         'pending_assignments': pending_assignments,
         'recent_submissions': recent_submissions,
         'stipend': stipend,

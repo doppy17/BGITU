@@ -8,7 +8,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-VENV="${LK_VENV:-$HOME/.hermes/cache/scratch/lk-run/.venv}"
+VENV="${LK_VENV:-$HOME/Hermes/venvs/bgitu}"
 PY="$VENV/bin/python"
 if [ ! -x "$PY" ]; then
   echo "Не найден python в $VENV — задайте LK_VENV=/путь/к/.venv" >&2
