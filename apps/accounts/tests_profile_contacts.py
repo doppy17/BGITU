@@ -230,8 +230,15 @@ class ContactViewTests(ContactsBase):
         self.assertNotContains(response, self.other_contact.value)
 
     def test_profile_page_empty_state(self):
+        """Блок 01 не пустует: строка почты видна всегда, без адреса — заглушка."""
+        self.user.email = ''
+        self.user.save(update_fields=['email'])
+
         response = self.client.get(reverse('portal:profile'))
-        self.assertContains(response, 'Контактов пока нет')
+
+        self.assertContains(response, 'Контакты и группа')
+        self.assertContains(response, 'не указана')
+        self.assertContains(response, 'Добавить контакт')
 
     def test_contacts_tab_page_has_form(self):
         response = self.client.get(reverse('accounts:profile_contacts'))
@@ -310,7 +317,17 @@ class TicketSaveTests(ContactsBase):
         self.assertEqual(profile.ticket_number, 'СТ-777777')
         self.assertEqual(profile.education_level, Profile.LEVEL_MASTER)
 
-    def test_ticket_form_on_profile_page(self):
+    def test_ticket_form_is_not_on_profile_page_but_view_works(self):
+        """Блок 02 показывает билет без формы, сохранение остаётся по URL."""
         response = self.client.get(reverse('portal:profile'))
-        self.assertContains(response, reverse('accounts:ticket_save'))
-        self.assertContains(response, 'Заполнить данные билета')
+        self.assertNotContains(response, reverse('accounts:ticket_save'))
+        self.assertNotContains(response, 'Заполнить данные билета')
+
+        response = self.client.post(reverse('accounts:ticket_save'), {
+            'ticket_order': '№ 42-с от 01.09.2026',
+            'education_level': Profile.LEVEL_BACHELOR,
+        })
+        self.assertRedirects(response, reverse('portal:profile'))
+        self.assertEqual(
+            Profile.objects.get(user=self.user).ticket_order, '№ 42-с от 01.09.2026',
+        )

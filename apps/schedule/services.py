@@ -10,6 +10,7 @@ import re
 from datetime import date, timedelta
 
 from django.db import transaction
+from django.db.models import Count
 
 from apps.education.models import Group
 
@@ -85,6 +86,23 @@ def detect_institute(filename, lessons=None):
     return ''
 
 
+def _lesson_fields(item, group, record):
+    """Поля Lesson из разобранного занятия — общие для импорта и починки."""
+    return dict(
+        group=group,
+        weekday=item['weekday'],
+        pair=item['pair'],
+        week=item['week'],
+        subject=item['subject'][:180],
+        kind=item['kind'][:40],
+        teacher_name=item['teacher_name'][:120],
+        room=item['room'][:40],
+        building=item.get('building', '')[:1],
+        subgroup=item['subgroup'][:8],
+        source=record,
+    )
+
+
 def run_import(record: ScheduleImport, source_url='', replace_all=False):
     """Разобрать файл источника и сохранить его занятия.
 
@@ -130,19 +148,7 @@ def run_import(record: ScheduleImport, source_url='', replace_all=False):
                 defaults={'course': group_course(code), 'program': '09.03.02 «Информационные системы и технологии»'},
             )
         Lesson.objects.bulk_create([
-            Lesson(
-                group=groups[item['group']],
-                weekday=item['weekday'],
-                pair=item['pair'],
-                week=item['week'],
-                subject=item['subject'][:180],
-                kind=item['kind'][:40],
-                teacher_name=item['teacher_name'][:120],
-                room=item['room'][:40],
-                building=item.get('building', '')[:1],
-                subgroup=item['subgroup'][:8],
-                source=record,
-            )
+            Lesson(**_lesson_fields(item, groups[item['group']], record))
             for item in lessons
         ])
         for (building, pair), (start, end) in bells.items():
@@ -161,6 +167,126 @@ def run_import(record: ScheduleImport, source_url='', replace_all=False):
             'lessons_count', 'groups_count', 'institute', 'note', 'source_url', 'size',
         ])
     return record
+
+
+def source_lesson_gaps(record: ScheduleImport):
+    """Сверить занятия источника с его файлом.
+
+    Возвращает (все занятия файла, {код группы: сведения о недостаче}).
+    Недостача считается по количеству: если в БД у группы меньше занятий,
+    чем в исходном файле, источник считается повреждённым (например, группу
+    удалили, и занятия ушли каскадом вместе с ней).
+    """
+    lessons, _bells = parse_schedule(record.file.path)
+    expected = {}
+    for item in lessons:
+        expected.setdefault(item['group'], []).append(item)
+    actual = dict(
+        record.lessons.values('group__code')
+        .annotate(total=Count('id'))
+        .values_list('group__code', 'total')
+    )
+    gaps = {}
+    for code, items in expected.items():
+        have = actual.get(code, 0)
+        if have < len(items):
+            gaps[code] = {
+                'expected': len(items),
+                'actual': have,
+                'missing': len(items) - have,
+                'lessons': items,
+            }
+    return lessons, gaps
+
+
+def repair_source_lessons(record: ScheduleImport, groups=None):
+    """Восстановить занятия источника, потерянные после импорта.
+
+    Для каждой недосчитанной группы занятия этой группы у источника
+    пересоздаются из его файла. Остальные группы и другие источники не
+    затрагиваются. Возвращает {код группы: сколько занятий восстановлено}.
+    """
+    _lessons, gaps = source_lesson_gaps(record)
+    if groups:
+        wanted = {str(code).strip().upper() for code in groups}
+        gaps = {code: gap for code, gap in gaps.items() if code in wanted}
+    if not gaps:
+        return {}
+    repaired = {}
+    with transaction.atomic():
+        for code, gap in gaps.items():
+            group, _ = Group.objects.get_or_create(
+                code=code,
+                defaults={'course': group_course(code), 'program': '09.03.02 «Информационные системы и технологии»'},
+            )
+            record.lessons.filter(group=group).delete()
+            Lesson.objects.bulk_create([
+                Lesson(**_lesson_fields(item, group, record)) for item in gap['lessons']
+            ])
+            repaired[code] = gap['missing']
+        # Счётчики источника снова соответствуют его файлу.
+        record.lessons_count = record.lessons.count()
+        record.groups_count = record.lessons.values('group').distinct().count()
+        record.save(update_fields=['lessons_count', 'groups_count'])
+    return repaired
+
+
+def audit_schedule_sources(fix=False, groups=None):
+    """Проверить все источники расписания на недостающие занятия.
+
+    Возвращает отчёты: имя источника, сколько занятий в файле и в БД,
+    расхождения по группам. При fix=True недосчитанные занятия восстанавливаются
+    из файла источника.
+    """
+    wanted = {str(code).strip().upper() for code in groups} if groups else None
+    reports = []
+    for record in ScheduleImport.objects.order_by('imported_at', 'id'):
+        # Пустые служебные импорты СПО/магистратуры (0 занятий/0 групп) не аудируем:
+        # их файлы заведомо не содержат шапки с группами.
+        if not record.lessons_count and not record.groups_count:
+            continue
+        report = {
+            'record': record,
+            'error': '',
+            'parsed_total': 0,
+            'stored_total': record.lessons.count(),
+            'gaps': {},
+            'repaired': {},
+        }
+        if not record.file or not record.file.storage.exists(record.file.name):
+            report['error'] = 'файл источника не найден на диске'
+            reports.append(report)
+            continue
+        try:
+            lessons, gaps = source_lesson_gaps(record)
+        except Exception as exc:  # повреждённый файл не должен ломать аудит остальных
+            report['error'] = f'не удалось разобрать файл: {exc}'
+            reports.append(report)
+            continue
+        report['parsed_total'] = len(lessons)
+        if wanted:
+            gaps = {code: gap for code, gap in gaps.items() if code in wanted}
+        report['gaps'] = gaps
+        if fix and gaps:
+            report['repaired'] = repair_source_lessons(record, groups=wanted)
+        reports.append(report)
+    return reports
+
+
+def group_schedule_stats():
+    """Сводка по всем группам: число занятий, видимых после приоритета источников, дни и чётности."""
+    stats = []
+    for group in Group.objects.order_by('code'):
+        lessons = list(visible_lessons(group))
+        stats.append({
+            'code': group.code,
+            'count': group.lessons.count(),
+            'visible': len(lessons),
+            'days': sorted({item.weekday for item in lessons}),
+            'weeks': sorted({item.week for item in lessons}),
+            'has_subgroups': any(item.subgroup for item in lessons),
+        })
+    return stats
 
 
 def _subgroup_key(value):

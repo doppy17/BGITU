@@ -233,20 +233,17 @@ class ProfileInlinePageTests(TestCase):
             reverse('accounts:profile_edit'), data, HTTP_X_REQUESTED_WITH='XMLHttpRequest',
         )
 
-    def test_profile_page_has_inline_form_with_selects_and_number(self):
+    def test_inline_facts_form_lives_on_edit_page_not_profile(self):
+        """Inline-форма блока 01 переехала на страницу редактирования."""
         response = self.client.get(reverse('portal:profile'))
         html = response.content.decode()
-        self.assertContains(response, 'data-profile-facts')
-        for name in ('institute', 'group', 'subgroup', 'course'):
-            self.assertIn(f'<select name="{name}"', html)
-        self.assertIn('<input type="number" name="enrollment_year"', html)
-        self.assertNotIn('name="graduation_year"', html)
-        self.assertIn('data-searchable="true"', html)
-        self.assertIn('name="scope" value="profile-facts"', html)
+        self.assertNotIn('data-profile-facts', html)
+        self.assertNotIn('name="scope" value="profile-facts"', html)
+        self.assertIn(reverse('accounts:profile_edit'), html)
 
     def test_edit_button_without_js_links_to_edit_page(self):
         html = self.client.get(reverse('portal:profile')).content.decode()
-        match = re.search(r'<a[^>]*data-profile-edit-open[^>]*>', html)
+        match = re.search(r'<a[^>]*class="[^"]*profile-hero__edit[^"]*"[^>]*>', html)
         self.assertIsNotNone(match)
         self.assertIn(reverse('accounts:profile_edit'), match.group(0))
 

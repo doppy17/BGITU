@@ -1,5 +1,5 @@
 """Демо-данные портала: роли, пользователи, курсы, работы, оценки."""
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -142,8 +142,17 @@ class Command(BaseCommand):
         self.stdout.write(f'Расписание: {record.lessons_count} занятий, {record.groups_count} групп.')
 
     def assign_groups(self, users):
-        ist201, _ = Group.objects.get_or_create(code='ИСТ-201', defaults={'course': 2, 'program': '09.03.02'})
-        ist101, _ = Group.objects.get_or_create(code='ИСТ-101', defaults={'course': 1, 'program': '09.03.02'})
+        # Единый вид направления у обеих групп: иначе история перевода
+        # показывала «смену» направления из-за кавычек в старых данных.
+        program = '09.03.02 Информационные системы и технологии'
+        ist201, _ = Group.objects.update_or_create(
+            code='ИСТ-201',
+            defaults={'course': 2, 'program': program, 'institute': 'Инженерно-экономический институт'},
+        )
+        ist101, _ = Group.objects.update_or_create(
+            code='ИСТ-101',
+            defaults={'course': 1, 'program': program, 'institute': 'Инженерно-экономический институт'},
+        )
         members = ['student', 'monitor', 'student1', 'student2', 'student3', 'student4', 'student5']
         ProfileHistory.objects.filter(user__username__in=DEMO_STUDENTS).delete()
         for index, key in enumerate(members):
@@ -188,6 +197,21 @@ class Command(BaseCommand):
             profile.ticket_order = f'№ {1240 + index}-с от 01.09.{profile.enrollment_year}'
             profile.ticket_number = f'{profile.enrollment_year % 100}-2-{40 + index:03d}'
             profile.save()
+
+            if key == 'student':
+                # Перевод в ИСТ-201 оформлен с 1 сентября следующего учебного
+                # года, а не в день запуска seed: дата в истории должна быть
+                # осмысленной. created_at пишем через update(), чтобы обойти
+                # auto_now_add; повторный запуск seed даёт ту же дату.
+                moved_on = date(profile.enrollment_year + 1, 9, 1)
+                ProfileHistory.objects.filter(
+                    user=users[key], kind=ProfileHistory.KIND_GROUP,
+                    from_value='ИСТ-101', to_value='ИСТ-201',
+                ).update(
+                    # Полдень, а не полночь: дата не смещается на сутки при
+                    # отображении в UTC и одинаково читается в любой зоне.
+                    created_at=timezone.make_aware(datetime.combine(moved_on, time(hour=12))),
+                )
 
             for kind, value, label, primary in contacts.get(key, []):
                 Contact.objects.get_or_create(

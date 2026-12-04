@@ -169,24 +169,26 @@ class NavCompositionTests(TestCase):
         self.assertContains(response, 'cab-nav__user')
 
     def test_remaining_sections_are_wip(self):
-        """Оставшиеся разделы-заглушки в режиме «в разработке»."""
+        """Оставшиеся разделы-заглушки, включая «Обзор», в режиме «в разработке»."""
         self.client.force_login(self.dev)
-        for url in ('/cabinet/grades/', '/works/',
+        for url in ('/cabinet/', '/cabinet/grades/', '/works/',
                     '/roles/', '/cabinet/stipendia/', '/manage/students/'):
             response = self.client.get(url)
             self.assertEqual(response.status_code, 200, url)
             self.assertContains(response, 'Раздел в разработке')
 
-    def test_dashboard_is_overview(self):
-        """Обзор — рабочая страница: сводка, дисциплины и задания вместо заглушки."""
-        self.client.force_login(self.dev)
-        response = self.client.get(reverse('portal:dashboard'))
-        self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, 'Раздел в разработке')
-        self.assertContains(response, '<h1>Обзор</h1>')
-        self.assertContains(response, 'stat-strip')
-        self.assertContains(response, 'Ближайшие занятия')
-        self.assertContains(response, 'Дисциплины и рейтинг')
+    def test_dashboard_is_wip_stub(self):
+        """Обзор — заглушка: старые блоки дашборда убраны, раздел в разработке."""
+        for user in (self.dev, self.student):
+            self.client.force_login(user)
+            response = self.client.get(reverse('portal:dashboard'))
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, '<h1>Обзор</h1>')
+            self.assertContains(response, 'Раздел в разработке')
+            self.assertContains(response, 'Дашборд появится позже')
+            for block in ('stat-strip', 'Ближайшие занятия', 'Дисциплины и рейтинг',
+                          'Задания к сдаче', 'Мои дисциплины'):
+                self.assertNotContains(response, block)
 
     def test_empty_state_is_a_component(self):
         """Пустое состояние — единый партиал с иконкой, заголовком и действием."""

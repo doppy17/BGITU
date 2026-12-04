@@ -1,42 +1,24 @@
-"""Личный кабинет: дашборд и зачётная книжка."""
-from datetime import date, timedelta
+"""Личный кабинет: обзор, профиль и зачётная книжка."""
+from datetime import date
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count
-from django.shortcuts import redirect, render
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
-from apps.accounts.forms import ProfileFactsForm
-from apps.accounts.models import ProfileHistory, RoleRequest
+from apps.accounts.forms import ContactForm, ProfileEmailForm, ProfileGroupForm, ProfilePhoneForm
+from apps.accounts.models import Contact, Profile, ProfileHistory
 from apps.accounts.performance import performance_by_semester, total_average
-from apps.accounts.permissions import get_role, role_can
-from apps.education.models import Assignment, Enrollment, Grade, Submission
+from apps.accounts.permissions import get_role
+from apps.education.models import Enrollment, Grade, Group
 from apps.education.rating import course_rating
-from apps.schedule.import_service import WEEKDAYS
-from apps.schedule.models import Bell, Lesson
-from apps.schedule.services import parity_of_monday
 
 
 def home(request):
     if request.user.is_authenticated:
         return redirect('portal:dashboard')
     return redirect('accounts:login')
-
-
-DAY_NAMES = {number: name for name, number in WEEKDAYS.items()}
-
-
-def day_name(weekday):
-    """Русское название дня недели по номеру 1–7 (WEEKDAYS хранит обратное соответствие)."""
-    return DAY_NAMES.get(weekday, '').capitalize()
-
-
-def parity_for(day):
-    """Чётность учебной недели — по номеру недели семестра, как в файле БГИТУ."""
-    return parity_of_monday(day)
-
-
-def parity():
-    return parity_for(date.today())
 
 
 def numeric_average(grades):
@@ -77,130 +59,250 @@ def study_overview(user):
     return rows
 
 
+UNIVERSITY_SHORT = 'БГИТУ'
+
+
+def _group_meta(code, groups):
+    """Институт, направление и курс группы по её коду — для истории."""
+    group = groups.get(code) if code else None
+    if group is None:
+        return {}
+    return {
+        'institute': group.institute or '',
+        'program': group.program or '',
+        'course': group.course,
+    }
+
+
+def profile_history_events(profile):
+    """Хронология перемещений: сначала поступление, затем переводы.
+
+    Запись о зачислении, которую сигнал создаёт при первом назначении группы,
+    хранит пустое «было» и дату создания, а не дату приказа. Поэтому событие
+    поступления собирается из данных профиля (год поступления, дата билета,
+    первая известная группа), а из истории берутся только переводы. Для
+    перевода показываются вуз и группа до/после, для поступления — группа,
+    институт, направление и курс.
+    """
+    user = profile.user
+    records = list(ProfileHistory.objects.filter(user=user).order_by('created_at', 'pk'))
+    group_records = [record for record in records if record.kind == ProfileHistory.KIND_GROUP]
+
+    codes = set()
+    for record in group_records:
+        if record.from_value:
+            codes.add(record.from_value)
+        if record.to_value:
+            codes.add(record.to_value)
+    if profile.group_id:
+        codes.add(profile.group.code)
+    groups = {group.code: group for group in Group.objects.filter(code__in=codes)}
+
+    # Первая группа: «откуда» первого перевода; если переводов нет — «куда»
+    # записи о зачислении; если истории нет вовсе — текущая группа.
+    first_group = ''
+    for record in group_records:
+        if record.from_value:
+            first_group = record.from_value
+            break
+    if not first_group:
+        for record in group_records:
+            if record.to_value:
+                first_group = record.to_value
+                break
+    if not first_group and profile.group_id:
+        first_group = profile.group.code
+
+    events = []
+    enrolled_on = profile.ticket_issue_date
+    if enrolled_on is None and profile.enrollment_year:
+        enrolled_on = date(profile.enrollment_year, 9, 1)
+
+    if first_group or enrolled_on:
+        meta = _group_meta(first_group, groups)
+        notes = []
+        if meta.get('institute'):
+            notes.append(f"Институт: {meta['institute']}")
+        if meta.get('program'):
+            notes.append(f"Направление: {meta['program']}")
+        if meta.get('course'):
+            notes.append(f"{meta['course']} курс")
+        events.append({
+            'kind': 'enrollment',
+            'label': 'Поступление',
+            'is_group': True,
+            'date_label': enrolled_on.strftime('%d.%m.%Y') if enrolled_on else '',
+            'date_iso': enrolled_on.isoformat() if enrolled_on else '',
+            'from_group': '',
+            'to_group': first_group,
+            'from_value': '',
+            'to_value': first_group,
+            'notes': notes,
+        })
+
+    for record in records:
+        if record.kind == ProfileHistory.KIND_GROUP:
+            # Зачисление уже показано первым событием — пустое «было» пропускаем.
+            if not record.from_value:
+                continue
+            before = _group_meta(record.from_value, groups)
+            after = _group_meta(record.to_value, groups)
+            notes = []
+            if before.get('institute') or after.get('institute'):
+                if before.get('institute') != after.get('institute'):
+                    notes.append(
+                        f"Институт: {before.get('institute') or '—'} → {after.get('institute') or '—'}"
+                    )
+                elif before.get('institute'):
+                    notes.append(f"Институт: {before['institute']}")
+            if before.get('program') != after.get('program'):
+                notes.append(
+                    f"Направление: {before.get('program') or '—'} → {after.get('program') or '—'}"
+                )
+            if before.get('course') != after.get('course'):
+                notes.append(
+                    f"Курс: {before.get('course') or '—'} → {after.get('course') or '—'}"
+                )
+            if not notes and record.comment:
+                notes = [line.strip() for line in record.comment.splitlines() if line.strip()]
+            moved_at = timezone.localtime(record.created_at)
+            events.append({
+                'kind': 'transfer' if record.to_value else 'expulsion',
+                'label': 'Перевод' if record.to_value else 'Отчисление',
+                'is_group': True,
+                'date_label': moved_at.strftime('%d.%m.%Y'),
+                'date_iso': moved_at.date().isoformat(),
+                'from_group': record.from_value,
+                'to_group': record.to_value,
+                'from_value': record.from_value,
+                'to_value': record.to_value,
+                'notes': notes,
+            })
+        else:
+            # Ручные записи об институте/направлении/курсе — как есть.
+            changed_at = timezone.localtime(record.created_at)
+            events.append({
+                'kind': record.kind,
+                'label': record.get_kind_display().capitalize(),
+                'is_group': False,
+                'date_label': changed_at.strftime('%d.%m.%Y'),
+                'date_iso': changed_at.date().isoformat(),
+                'from_group': '',
+                'to_group': '',
+                'from_value': record.from_value,
+                'to_value': record.to_value,
+                'notes': [line.strip() for line in record.comment.splitlines() if line.strip()],
+            })
+
+    return events
+
+
 @login_required
 def profile_view(request):
-    """Профиль: данные студента, билет, контакты, успеваемость, история."""
+    """Профиль: фото и ФИО, контакты с группой, билет, успеваемость, история."""
     user = request.user
-    profile = getattr(user, 'profile', None)
-    facts_form = ProfileFactsForm(instance=profile, user=user) if profile else None
+    profile, _ = Profile.objects.get_or_create(user=user)
+
+    if request.method == 'POST':
+        action = (request.POST.get('action') or '').strip()
+
+        if action == 'group-save':
+            form = ProfileGroupForm(request.POST, instance=profile)
+            if form.is_valid():
+                form.save()
+                messages.success(request, 'Группа обновлена.')
+            else:
+                for errors in form.errors.values():
+                    for error in errors:
+                        messages.error(request, error)
+            return redirect('portal:profile')
+
+        if action == 'email-save':
+            form = ProfileEmailForm(request.POST, user=user)
+            if form.is_valid():
+                old_email = user.email
+                email_contact = (
+                    user.contacts.filter(kind=Contact.KIND_EMAIL, is_primary=True).first()
+                    or user.contacts.filter(kind=Contact.KIND_EMAIL).first()
+                )
+                with transaction.atomic():
+                    form.save()
+                    if email_contact is not None and (
+                        not email_contact.value
+                        or email_contact.value.lower() == old_email.lower()
+                        or email_contact.is_primary
+                    ):
+                        email_contact.value = user.email
+                        email_contact.save(update_fields=['value'])
+                messages.success(request, 'Почта обновлена.')
+            else:
+                for errors in form.errors.values():
+                    for error in errors:
+                        messages.error(request, error)
+            return redirect('portal:profile')
+
+        if action == 'phone-save':
+            form = ProfilePhoneForm(request.POST, profile=profile)
+            if form.is_valid():
+                form.save()
+                messages.success(request, 'Телефон обновлён.')
+            else:
+                for errors in form.errors.values():
+                    for error in errors:
+                        messages.error(request, error)
+            return redirect('portal:profile')
+
+        if action == 'contact-save':
+            contact = get_object_or_404(Contact, pk=request.POST.get('contact_id') or 0, user=user)
+            form = ContactForm(request.POST, instance=contact)
+            if form.is_valid():
+                with transaction.atomic():
+                    if form.cleaned_data.get('is_primary'):
+                        Contact.objects.filter(user=user, is_primary=True).exclude(
+                            pk=contact.pk
+                        ).update(is_primary=False)
+                    form.save()
+                messages.success(request, f'Контакт «{contact.get_kind_display()}» обновлён.')
+            else:
+                for errors in form.errors.values():
+                    for error in errors:
+                        messages.error(request, error)
+            return redirect('portal:profile')
+
+        return redirect('portal:profile')
+
+    contacts = [
+        contact for contact in user.contacts.all()
+        if not (
+            contact.kind == Contact.KIND_EMAIL
+            and contact.value.strip().lower() == (user.email or '').strip().lower()
+        )
+    ]
+    has_phone_contact = any(contact.kind == Contact.KIND_PHONE for contact in contacts)
+    show_group = bool(profile.group_id) or getattr(get_role(user), 'code', '') == 'student'
+
     return render(request, 'portal/profile.html', {
         'profile': profile,
-        'facts_form': facts_form,
         'role': get_role(user),
         'performance': performance_by_semester(user),
         'total_average': total_average(user),
-        'histories': ProfileHistory.objects.filter(user=user),
+        'history_events': profile_history_events(profile),
         'study': study_overview(user),
+        'contacts': contacts,
+        'contact_kinds': Contact.KIND_CHOICES,
+        'show_group': show_group,
+        'university_short': UNIVERSITY_SHORT,
+        'legacy_phone': '' if has_phone_contact else profile.phone,
+        'group_form': ProfileGroupForm(instance=profile),
+        'email_form': ProfileEmailForm(user=user, initial={'email': user.email}),
+        'phone_form': ProfilePhoneForm(profile=profile, initial={'phone': profile.phone}),
     })
 
 
 @login_required
 def dashboard(request):
-    user = request.user
-    profile = getattr(user, 'profile', None)
-    group = profile.group if profile else None
-    today = date.today()
-    weekday = today.weekday() + 1
-    week = parity()
-
-    has_parity = bool(group) and Lesson.objects.filter(group=group).exclude(week='all').exists()
-    week_filter = ['all', week] if has_parity else ['all']
-
-    lessons = []
-    if group:
-        lessons = list(
-            Lesson.objects.filter(group=group, weekday=weekday, week__in=week_filter).order_by('pair', 'subgroup')
-        )
-    bells = {b.pair: b for b in Bell.objects.filter(building='2')}
-    today_lessons = [{'lesson': lesson, 'time': bells.get(lesson.pair)} for lesson in lessons]
-
-    lessons_day = today
-    lessons_week = week
-    if not today_lessons and group:
-        # Воскресенье и пустые дни: показываем ближайший учебный день, а не пустую карточку.
-        for offset in range(1, 9):
-            candidate = today + timedelta(days=offset)
-            if candidate.weekday() > 5:
-                continue
-            candidate_week = parity_for(candidate)
-            candidate_lessons = list(
-                Lesson.objects.filter(
-                    group=group, weekday=candidate.weekday() + 1,
-                    week__in=['all', candidate_week] if has_parity else ['all'],
-                ).order_by('pair', 'subgroup')
-            )
-            if candidate_lessons:
-                lessons_day = candidate
-                lessons_week = candidate_week
-                today_lessons = [{'lesson': lesson, 'time': bells.get(lesson.pair)} for lesson in candidate_lessons]
-                break
-
-    grades = list(Grade.objects.filter(student=user).select_related('course', 'course__teacher'))
-    average = numeric_average(grades)
-    debts = [g for g in grades if g.is_fail]
-
-    courses = (
-        Enrollment.objects.filter(student=user).select_related('course', 'course__teacher', 'course__group')
-        if not role_can(user, 'can_create_courses')
-        else None
-    )
-    is_teacher = role_can(user, 'can_create_courses')
-    teaching = None
-    teaching_stats = None
-    if is_teacher:
-        from apps.education.models import Course
-
-        teaching = list(
-            Course.objects.filter(teacher=user).annotate(students_count=Count('enrollments'))
-        )
-        teaching_stats = {
-            'courses': len(teaching),
-            'students': sum(course.students_count for course in teaching),
-            'assignments': Assignment.objects.filter(course__teacher=user).count(),
-            'pending': Submission.objects.filter(
-                assignment__course__teacher=user, status=Submission.STATUS_SUBMITTED
-            ).count(),
-        }
-
-    submitted_ids = Submission.objects.filter(student=user).values_list('assignment_id', flat=True)
-    pending_assignments = (
-        Assignment.objects.filter(course__enrollments__student=user)
-        .exclude(id__in=submitted_ids)
-        .select_related('course')
-        .order_by('due_date')[:4]
-    )
-    recent_submissions = Submission.objects.filter(student=user).select_related('assignment', 'assignment__course')[:4]
-
-    base = 2430
-    academic = round(base * 1.8) if average and average >= 4.5 else base
-    stipend = {'academic': academic, 'boosted': bool(average and average >= 4.5), 'total': academic}
-
-    return render(request, 'portal/dashboard.html', {
-        'profile': profile,
-        'role': get_role(user),
-        'group': group,
-        'today': today,
-        'weekday_name': day_name(weekday),
-        'has_parity': has_parity,
-        'week_label': 'нечётная' if lessons_week == 'odd' else 'чётная',
-        'today_lessons': today_lessons,
-        'lessons_day': lessons_day,
-        'lessons_is_today': lessons_day == today,
-        'lessons_week_label': 'нечётная' if lessons_week == 'odd' else 'чётная',
-        'lessons_day_name': day_name(lessons_day.weekday() + 1),
-        'average': average,
-        'grades_count': len(grades),
-        'debts': debts,
-        'courses': courses,
-        'is_teacher': is_teacher,
-        'teaching': teaching,
-        'teaching_stats': teaching_stats,
-        'pending_assignments': pending_assignments,
-        'recent_submissions': recent_submissions,
-        'stipend': stipend,
-        'study': study_overview(user),
-        'pending_role_requests': RoleRequest.objects.filter(user=user, status=RoleRequest.STATUS_PENDING).count(),
-    })
+    """Обзор — раздел в разработке; дашборд соберём последним."""
+    return render(request, 'portal/dashboard.html')
 
 
 @login_required

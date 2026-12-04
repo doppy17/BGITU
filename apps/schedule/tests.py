@@ -1,6 +1,6 @@
 """Тесты импорта и показа расписания."""
 from datetime import date, datetime, timedelta
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 import tempfile
 from unittest import mock
@@ -10,6 +10,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files import File
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -2001,3 +2002,54 @@ class TeacherRoleLayoutTests(TestCase):
         html = response.content.decode()
         self.assertIn('sched-panel__num">01<', html)
         self.assertIn('sched-panel__num">03<', html)
+
+
+@override_settings(MEDIA_ROOT=TEST_MEDIA)
+class ScheduleRepairTests(TestCase):
+    """Починка источника: занятия группы, удалённой каскадом, возвращаются из файла."""
+
+    @classmethod
+    def setUpTestData(cls):
+        with FIXTURE.open('rb') as handle:
+            record = ScheduleImport(original_name=FIXTURE.name)
+            record.file.save(FIXTURE.name, File(handle), save=True)
+        run_import(record)
+        cls.record = record
+
+    def delete_and_recreate_group(self):
+        group = Group.objects.get(code='ИСТ-201')
+        self.assertEqual(group.lessons.count(), 20)
+        group.delete()  # как удаление группы в админке: занятия уходят каскадом
+        return Group.objects.create(code='ИСТ-201', course=2)
+
+    def test_audit_without_fix_reports_gap(self):
+        self.delete_and_recreate_group()
+        out = StringIO()
+        call_command('audit_schedule', '--group', 'ИСТ-201', stdout=out)
+        self.assertIn('не хватает 20', out.getvalue())
+        self.assertEqual(Lesson.objects.filter(group__code='ИСТ-201').count(), 0)
+
+    def test_fix_restores_only_broken_group(self):
+        before = Lesson.objects.count()
+        ist101 = Lesson.objects.filter(group__code='ИСТ-101').count()
+        self.delete_and_recreate_group()
+        self.assertEqual(Lesson.objects.count(), before - 20)
+
+        out = StringIO()
+        call_command('audit_schedule', '--fix', '--group', 'ИСТ-201', stdout=out)
+
+        group = Group.objects.get(code='ИСТ-201')
+        self.assertEqual(group.lessons.count(), 20)
+        self.assertEqual(Lesson.objects.count(), before)
+        self.assertEqual(Lesson.objects.filter(group__code='ИСТ-101').count(), ist101)
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.lessons_count, 268)
+        self.assertIn('восстановлено 20', out.getvalue())
+
+    def test_repair_is_idempotent(self):
+        self.delete_and_recreate_group()
+        call_command('audit_schedule', '--fix', '--group', 'ИСТ-201', stdout=StringIO())
+        out = StringIO()
+        call_command('audit_schedule', '--fix', '--group', 'ИСТ-201', stdout=out)
+        self.assertNotIn('восстановлено', out.getvalue())
+        self.assertEqual(Lesson.objects.filter(group__code='ИСТ-201').count(), 20)

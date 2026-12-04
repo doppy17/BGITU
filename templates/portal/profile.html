@@ -8,7 +8,7 @@
 {% with p=profile|default:user.profile %}
 <div class="profile-page">
 
-  <!-- ============ Шапка: фото, ФИО, роль, группа · курс · институт ============ -->
+  <!-- ============ 00 · Фото, ФИО и роль ============ -->
   <section class="panel profile-hero" aria-labelledby="profileName">
     <div class="profile-avatar">
       {% if p.photo %}<img class="profile-avatar__img" src="{{ p.photo.url }}" alt="Фото профиля">
@@ -17,26 +17,203 @@
     </div>
 
     <div class="profile-hero__main">
-      <p class="profile-hero__kicker mono">личный кабинет · профиль</p>
+      <span class="profile-hero__num mono" aria-hidden="true">00</span>
       <h1 class="profile-hero__name" id="profileName">{{ p.full_name|default:'Профиль' }}</h1>
-      <p class="profile-hero__tags">
+      <p class="profile-hero__role">
         <span class="badge badge--accent">{% firstof role.name p.role.name current_role.name 'Студент' %}</span>
-      </p>
-      <p class="profile-hero__meta">
-        <span class="profile-hero__meta-item" data-hero-group>{{ p.group.code|default:'' }}</span>
-        <span class="profile-hero__meta-item" data-hero-course>{% if p.course %}{{ p.course }} курс{% endif %}</span>
-        <span class="profile-hero__meta-item" data-hero-subgroup>{% if p.subgroup %}подгруппа «{{ p.subgroup }}»{% endif %}</span>
       </p>
     </div>
 
-    <a class="btn btn--ghost btn--sm profile-hero__edit" href="{% url 'accounts:profile_edit' %}">
+    <a class="btn btn--ghost btn--sm profile-hero__edit" href="{% url 'accounts:profile_edit' %}" aria-label="Изменить фото и ФИО">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4Z"/><path d="m13 5 4 4"/></svg>
-      Фото и ФИО
+      Изменить
     </a>
   </section>
 
-  <!-- ============ 01 · Данные студента ============ -->
-  {% include 'portal/_profile_facts.html' with profile=p facts_form=facts_form %}
+  <!-- ============ 01 · Контакты и группа ============ -->
+  <section class="panel profile-panel profile-contact-panel" id="profileContacts" aria-labelledby="profileContactsTitle">
+    <header class="panel__head profile-panel__head">
+      <span class="panel__num mono">01</span>
+      <div class="panel__title">
+        <h2 id="profileContactsTitle">Контакты и группа</h2>
+      </div>
+    </header>
+
+    <div class="profile-contact-list">
+      {% if show_group %}
+      <details class="profile-contact profile-contact--group">
+        <summary class="profile-contact__row">
+          <span class="profile-contact__kind mono">Группа</span>
+          <span class="profile-contact__value">
+            <span class="profile-contact__main mono">{{ p.group.code|default:'не указана' }}</span>
+          </span>
+          <span class="profile-contact__toggle">Изменить</span>
+        </summary>
+        <div class="profile-contact__editor">
+          <form class="profile-contact__form" method="post" action="{% url 'portal:profile' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="group-save">
+            <div class="profile-contact__grid">
+              <label class="profile-field" for="{{ group_form.group.id_for_label }}">
+                <span class="profile-field__label mono">Группа</span>
+                {{ group_form.group }}
+              </label>
+            </div>
+            <div class="profile-contact__actions">
+              <button class="btn btn--accent btn--sm" type="submit">Сохранить</button>
+              <span class="profile-contact__hint mono">краткий код, например ИСТ-201</span>
+            </div>
+          </form>
+        </div>
+      </details>
+      {% endif %}
+
+      <details class="profile-contact profile-contact--email">
+        <summary class="profile-contact__row">
+          <span class="profile-contact__kind mono">Почта</span>
+          <span class="profile-contact__value">
+            <span class="profile-contact__main">{{ user.email|default:'не указана' }}</span>
+          </span>
+          <span class="profile-contact__toggle">Изменить</span>
+        </summary>
+        <div class="profile-contact__editor">
+          <form class="profile-contact__form" method="post" action="{% url 'portal:profile' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="email-save">
+            <div class="profile-contact__grid">
+              <label class="profile-field" for="{{ email_form.email.id_for_label }}">
+                <span class="profile-field__label mono">Почта</span>
+                {{ email_form.email }}
+              </label>
+            </div>
+            <div class="profile-contact__actions">
+              <button class="btn btn--accent btn--sm" type="submit">Сохранить</button>
+              <span class="profile-contact__hint mono">адрес входа в кабинет</span>
+            </div>
+          </form>
+        </div>
+      </details>
+
+      {% if legacy_phone %}
+      <details class="profile-contact profile-contact--phone">
+        <summary class="profile-contact__row">
+          <span class="profile-contact__kind mono">Телефон</span>
+          <span class="profile-contact__value">
+            <span class="profile-contact__main">{{ legacy_phone }}</span>
+          </span>
+          <span class="profile-contact__toggle">Изменить</span>
+        </summary>
+        <div class="profile-contact__editor">
+          <form class="profile-contact__form" method="post" action="{% url 'portal:profile' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="phone-save">
+            <div class="profile-contact__grid">
+              <label class="profile-field" for="{{ phone_form.phone.id_for_label }}">
+                <span class="profile-field__label mono">Телефон</span>
+                {{ phone_form.phone }}
+              </label>
+            </div>
+            <div class="profile-contact__actions">
+              <button class="btn btn--accent btn--sm" type="submit">Сохранить</button>
+              <span class="profile-contact__hint mono">например +7 900 000-00-00</span>
+            </div>
+          </form>
+        </div>
+      </details>
+      {% endif %}
+
+      {% for contact in contacts %}
+      <details class="profile-contact contact-{{ contact.kind }}">
+        <summary class="profile-contact__row">
+          <span class="profile-contact__kind mono">{{ contact.get_kind_display }}</span>
+          <span class="profile-contact__value">
+            <span class="profile-contact__main">{{ contact.value }}</span>
+            {% if contact.is_primary or contact.label %}
+            <span class="profile-contact__meta mono">{% if contact.is_primary %}основной{% endif %}{% if contact.is_primary and contact.label %} · {% endif %}{{ contact.label }}</span>
+            {% endif %}
+          </span>
+          <span class="profile-contact__toggle">Изменить</span>
+        </summary>
+
+        <div class="profile-contact__editor">
+          <form class="profile-contact__form" method="post" action="{% url 'portal:profile' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="contact-save">
+            <input type="hidden" name="contact_id" value="{{ contact.pk }}">
+            <input type="hidden" name="kind" value="{{ contact.kind }}">
+            <div class="profile-contact__grid">
+              <label class="profile-field profile-field--wide" for="contactValue{{ contact.pk }}">
+                <span class="profile-field__label mono">{{ contact.get_kind_display }}</span>
+                <input class="input" id="contactValue{{ contact.pk }}" type="text" name="value" maxlength="200" required autocomplete="off" value="{{ contact.value }}">
+              </label>
+              <label class="profile-field" for="contactLabel{{ contact.pk }}">
+                <span class="profile-field__label mono">Подпись</span>
+                <input class="input" id="contactLabel{{ contact.pk }}" type="text" name="label" maxlength="60" autocomplete="off" value="{{ contact.label }}" placeholder="например, «личный»">
+              </label>
+              <label class="profile-field__check" for="contactPrimary{{ contact.pk }}">
+                <input id="contactPrimary{{ contact.pk }}" type="checkbox" name="is_primary" value="1"{% if contact.is_primary %} checked{% endif %}>
+                <span>Основной контакт</span>
+              </label>
+            </div>
+            <div class="profile-contact__actions">
+              <button class="btn btn--accent btn--sm" type="submit">Сохранить</button>
+            </div>
+          </form>
+
+          <div class="profile-contact__danger">
+            {% if not contact.is_primary %}
+            <form method="post" action="{% url 'accounts:contact_primary' contact.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.path }}">
+              <button class="btn btn--ghost btn--sm" type="submit">Сделать основным</button>
+            </form>
+            {% endif %}
+            <form method="post" action="{% url 'accounts:contact_delete' contact.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.path }}">
+              <button class="btn btn--ghost btn--sm" type="submit">Удалить</button>
+            </form>
+          </div>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+
+    <details class="profile-contact-add">
+      <summary class="profile-contact-add__toggle">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        Добавить контакт
+      </summary>
+      <form class="profile-contact-add__form" method="post" action="{% url 'accounts:contact_add' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <div class="profile-contact__grid">
+          <label class="profile-field" for="contactKindNew">
+            <span class="profile-field__label mono">Тип</span>
+            <select class="input" id="contactKindNew" name="kind" required>
+              {% for value, label in contact_kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="profile-field profile-field--wide" for="contactValueNew">
+            <span class="profile-field__label mono">Контакт</span>
+            <input class="input" id="contactValueNew" type="text" name="value" maxlength="200" required autocomplete="off" placeholder="+7 900 000-00-00, name@example.ru или @nickname">
+          </label>
+          <label class="profile-field" for="contactLabelNew">
+            <span class="profile-field__label mono">Подпись</span>
+            <input class="input" id="contactLabelNew" type="text" name="label" maxlength="60" autocomplete="off" placeholder="например, «личный»">
+          </label>
+          <label class="profile-field__check" for="contactPrimaryNew">
+            <input id="contactPrimaryNew" type="checkbox" name="is_primary" value="1">
+            <span>Основной контакт</span>
+          </label>
+        </div>
+        <div class="profile-contact__actions">
+          <button class="btn btn--accent btn--sm" type="submit">Добавить</button>
+          <span class="profile-contact__hint mono">телефон, почта или мессенджер</span>
+        </div>
+      </form>
+    </details>
+  </section>
 
   <!-- ============ 02 · Студенческий билет ============ -->
   <section class="panel profile-panel profile-ticket" aria-labelledby="profileTicketTitle">
@@ -96,33 +273,15 @@
         </dl>
       </div>
     </details>
-
-    {% include 'accounts/_profile_ticket_form.html' with p=p %}
   </section>
 
-  <!-- ============ 03 · Контакты ============ -->
-  <section class="panel profile-panel" aria-labelledby="profileContactsTitle">
+  <!-- ============ 03 · Успеваемость и рейтинг (объединены 04 и 05) ============ -->
+  <section class="panel profile-panel" aria-labelledby="profilePerformanceTitle">
+    {% firstof total_average average as total %}
     <header class="panel__head profile-panel__head">
       <span class="panel__num mono">03</span>
       <div class="panel__title">
-        <h2 id="profileContactsTitle">Контакты</h2>
-      </div>
-      <a class="btn btn--ghost btn--sm" href="#profile-contact-add" data-contact-focus>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        Добавить
-      </a>
-    </header>
-
-    {% include 'accounts/_profile_contacts.html' with contacts=user.contacts.all profile=p %}
-  </section>
-
-  <!-- ============ 04 · Успеваемость ============ -->
-  <section class="panel profile-panel" aria-labelledby="profilePerfTitle">
-    {% firstof total_average average as total %}
-    <header class="panel__head profile-panel__head">
-      <span class="panel__num mono">04</span>
-      <div class="panel__title">
-        <h2 id="profilePerfTitle">Успеваемость</h2>
+        <h2 id="profilePerformanceTitle">Успеваемость и рейтинг</h2>
       </div>
       {% if total %}
       <p class="profile-total">
@@ -132,73 +291,106 @@
       {% endif %}
     </header>
 
-    {% if performance %}{% include 'portal/_profile_performance.html' with sem_list=performance %}
-    {% elif semesters %}{% include 'portal/_profile_performance.html' with sem_list=semesters %}
-    {% else %}{% include 'portal/_profile_performance.html' %}{% endif %}
+    <div class="profile-perf">
+      <section class="profile-perf__part" aria-labelledby="profileGradesTitle">
+        <div class="profile-perf__head">
+          <h3 class="profile-perf__title" id="profileGradesTitle">Оценки по семестрам</h3>
+          <p class="profile-perf__note mono">ведомость</p>
+        </div>
+        {% if performance %}{% include 'portal/_profile_performance.html' with sem_list=performance %}
+        {% elif semesters %}{% include 'portal/_profile_performance.html' with sem_list=semesters %}
+        {% else %}{% include 'portal/_profile_performance.html' %}{% endif %}
+      </section>
+
+      <section class="profile-perf__part" aria-labelledby="profileRatingTitle">
+        <div class="profile-perf__head">
+          <h3 class="profile-perf__title" id="profileRatingTitle">Рейтинг по дисциплинам</h3>
+          <a class="btn btn--ghost btn--sm" href="{% url 'education:courses' %}">Все курсы</a>
+        </div>
+
+        {% if study %}
+        <ul class="profile-study">
+          {% for row in study %}
+          <li class="profile-study__item">
+            <div class="profile-study__main">
+              <a class="profile-study__title" href="{% url 'education:course_detail' row.course.pk %}">{{ row.course.title }}</a>
+              <p class="profile-study__meta mono">{{ row.course.code }} · {{ row.course.control_label }}{% if row.course.teacher %} · {{ row.course.teacher.get_full_name }}{% endif %}</p>
+            </div>
+            <div class="profile-study__rating">
+              <p class="profile-study__score">
+                <span class="profile-study__value">{{ row.rating|floatformat:0 }}</span>
+                <span class="profile-study__max mono">/ 100</span>
+              </p>
+              <progress class="rating-bar{% if row.verdict == 'no' %} is-fail{% endif %}" value="{{ row.rating }}" max="100" aria-label="рейтинг по дисциплине">{{ row.rating }}</progress>
+            </div>
+            <p class="profile-study__verdict profile-study__verdict--{{ row.verdict }}">{{ row.verdict_label }}</p>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="profile-empty mono">Дисциплины не назначены</p>
+        {% endif %}
+      </section>
+    </div>
   </section>
 
-  <!-- ============ 05 · Дисциплины и рейтинг ============ -->
-  <section class="panel profile-panel" aria-labelledby="profileStudyTitle">
-    <header class="panel__head profile-panel__head">
-      <span class="panel__num mono">05</span>
-      <div class="panel__title">
-        <h2 id="profileStudyTitle">Дисциплины и рейтинг</h2>
-      </div>
-      <a class="btn btn--ghost btn--sm" href="{% url 'education:courses' %}">Все курсы</a>
-    </header>
-
-    {% if study %}
-    <ul class="profile-study">
-      {% for row in study %}
-      <li class="profile-study__item">
-        <div class="profile-study__main">
-          <a class="profile-study__title" href="{% url 'education:course_detail' row.course.pk %}">{{ row.course.title }}</a>
-          <p class="profile-study__meta mono">{{ row.course.code }} · {{ row.course.control_label }}{% if row.course.teacher %} · {{ row.course.teacher.get_full_name }}{% endif %}</p>
-        </div>
-        <div class="profile-study__rating">
-          <p class="profile-study__score">
-            <span class="profile-study__value">{{ row.rating|floatformat:0 }}</span>
-            <span class="profile-study__max mono">/ 100</span>
-          </p>
-          <progress class="rating-bar{% if row.verdict == 'no' %} is-fail{% endif %}" value="{{ row.rating }}" max="100" aria-label="рейтинг по дисциплине">{{ row.rating }}</progress>
-        </div>
-        <p class="profile-study__verdict profile-study__verdict--{{ row.verdict }}">{{ row.verdict_label }}</p>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="profile-empty mono">Дисциплины не назначены</p>
-    {% endif %}
-  </section>
-
-  <!-- ============ 06 · История перемещений ============ -->
+  <!-- ============ 04 · История перемещений ============ -->
   <section class="panel profile-panel" aria-labelledby="profileHistoryTitle">
     <header class="panel__head profile-panel__head">
-      <span class="panel__num mono">06</span>
+      <span class="panel__num mono">04</span>
       <div class="panel__title">
         <h2 id="profileHistoryTitle">История перемещений</h2>
       </div>
     </header>
 
-    {% if histories %}{% include 'portal/_profile_history.html' with moves=histories %}
-    {% elif history %}{% include 'portal/_profile_history.html' with moves=history %}
-    {% elif profile_history %}{% include 'portal/_profile_history.html' with moves=profile_history %}
-    {% else %}{% include 'portal/_profile_history.html' %}{% endif %}
+    {% if history_events %}
+    <ol class="profile-tl">
+      {% for event in history_events %}
+      <li class="profile-tl__item profile-tl__item--{{ event.kind }}">
+        {% if event.date_label %}
+        <time class="profile-tl__date mono dim" datetime="{{ event.date_iso }}">{{ event.date_label }}</time>
+        {% else %}
+        <span class="profile-tl__date mono dim">—</span>
+        {% endif %}
+        <div class="profile-tl__body">
+          <p class="profile-tl__kind mono">{{ event.label }}</p>
+          <p class="profile-tl__change">
+            {% if event.is_group %}
+              {% if event.from_group %}
+              <span class="profile-tl__place">
+                <span class="profile-tl__org">{{ university_short }}</span>
+                <span class="visually-hidden">, группа </span>
+                <span class="profile-tl__group">{{ event.from_group }}</span>
+              </span>
+              <span class="profile-tl__arrow" aria-hidden="true"></span>
+              {% endif %}
+              <span class="profile-tl__place profile-tl__place--to">
+                <span class="profile-tl__org">{{ university_short }}</span>
+                <span class="visually-hidden">, группа </span>
+                <span class="profile-tl__group">{{ event.to_group|default:'—' }}</span>
+              </span>
+            {% else %}
+              <span class="profile-tl__from">{{ event.from_value|default:'—' }}</span>
+              <span class="profile-tl__arrow" aria-hidden="true"></span>
+              <span class="profile-tl__to">{{ event.to_value|default:'—' }}</span>
+            {% endif %}
+          </p>
+          {% if event.notes %}
+          <ul class="profile-tl__notes">
+            {% for note in event.notes %}<li>{{ note }}</li>{% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <div class="profile-empty">
+      <b>Перемещений не было</b>
+      <p>Здесь появится история поступления, смены группы, направления и института.</p>
+    </div>
+    {% endif %}
   </section>
-
-  <!-- ============ 07 · Доступ разработчика (временная функция) ============ -->
-  {% if dev_keys_enabled %}
-  <section class="panel profile-panel" aria-labelledby="profileDevKeyTitle">
-    <header class="panel__head profile-panel__head">
-      <span class="panel__num mono">07</span>
-      <div class="panel__title">
-        <h2 id="profileDevKeyTitle">Доступ разработчика</h2>
-      </div>
-    </header>
-    <p class="muted">Одноразовый ключ выдаёт роль с полным доступом. Пункт исчезнет, когда временная функция будет отключена.</p>
-    <p><a class="btn btn--ghost" href="{% url 'accounts:dev_key' %}">Ввести ключ доступа</a></p>
-  </section>
-  {% endif %}
 
   <!-- ============ Выход — внизу страницы, вне блоков ============ -->
   <form class="profile-logout" method="post" action="{% url 'accounts:logout' %}">

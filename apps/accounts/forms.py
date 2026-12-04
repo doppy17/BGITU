@@ -321,6 +321,93 @@ class ProfileFactsForm(ProfileEditForm):
             field.widget.attrs.pop('aria-describedby', None)
 
 
+class ProfileGroupForm(forms.ModelForm):
+    """Группа в блоке 01: только выбор группы, без остальных полей профиля.
+
+    Отдельная форма нужна, чтобы сохранение группы не затирало подгруппу,
+    курс и год поступления, которые в блоке 01 больше не редактируются.
+    """
+
+    class Meta:
+        model = Profile
+        fields = ('group',)
+        widgets = {'group': forms.Select(attrs={'class': 'input', 'data-searchable': 'true'})}
+        labels = {'group': 'Группа'}
+        error_messages = {'group': {'invalid_choice': 'Выберите группу из списка.'}}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['group'].queryset = Group.objects.order_by('code')
+        self.fields['group'].empty_label = '— не выбрана —'
+
+
+class ProfileEmailForm(forms.Form):
+    """Почта учётной записи: логин в кабинет, поэтому адрес уникален."""
+
+    email = forms.EmailField(
+        label='Почта', required=True,
+        widget=forms.EmailInput(attrs={'class': 'input', 'autocomplete': 'email'}),
+        error_messages={
+            'required': 'Укажите почту — на неё приходят уведомления и вход в кабинет.',
+            'invalid': 'Укажите корректный адрес почты, например name@example.ru.',
+        },
+    )
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_email(self):
+        email = (self.cleaned_data.get('email') or '').strip()
+        if not email:
+            raise forms.ValidationError('Укажите почту — на неё приходят уведомления.')
+        duplicate = User.objects.filter(email__iexact=email)
+        if self.user is not None and self.user.pk:
+            duplicate = duplicate.exclude(pk=self.user.pk)
+        if duplicate.exists():
+            raise forms.ValidationError('На эту почту уже зарегистрирован другой аккаунт.')
+        return email
+
+    def save(self):
+        """Переносит адрес в ``User``; контакт-почту вьюха обновляет сама."""
+        if self.user is None:
+            raise ValueError('ProfileEmailForm создана без user — сохранять некуда.')
+        self.user.email = self.cleaned_data['email']
+        self.user.save(update_fields=['email'])
+        return self.user
+
+
+class ProfilePhoneForm(forms.Form):
+    """Телефон из старого поля ``Profile.phone`` — если контакта-телефона нет."""
+
+    phone = forms.CharField(
+        label='Телефон', required=False, max_length=32,
+        widget=forms.TextInput(attrs={
+            'class': 'input', 'autocomplete': 'tel', 'placeholder': '+7 900 000-00-00',
+        }),
+    )
+
+    def __init__(self, *args, profile=None, **kwargs):
+        self.profile = profile
+        super().__init__(*args, **kwargs)
+
+    def clean_phone(self):
+        value = (self.cleaned_data.get('phone') or '').strip()
+        if value and (not PHONE_RE.fullmatch(value) or len(re.sub(r'\D', '', value)) < 5):
+            raise forms.ValidationError(
+                'Телефон может содержать только цифры, «+», пробелы, дефисы и скобки — '
+                'не меньше 5 цифр, например +7 900 000-00-00.'
+            )
+        return value
+
+    def save(self):
+        if self.profile is None:
+            raise ValueError('ProfilePhoneForm создана без profile — сохранять некуда.')
+        self.profile.phone = self.cleaned_data['phone']
+        self.profile.save(update_fields=['phone'])
+        return self.profile
+
+
 # --- Доп. контакты -----------------------------------------------------------
 # Телефон: цифры, «+», пробелы, дефисы и скобки — без букв.
 PHONE_RE = re.compile(r'^\+?[\d\s()\-]+$')

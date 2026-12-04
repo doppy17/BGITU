@@ -151,7 +151,8 @@ body.is-subview .cab-hero__meta { margin-top: 14px; }
   width: 60px;
   padding: 12px 6px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  /* Радиус как у развёрнутой панели: рельс не должен «схлопываться» в квадрат */
+  border-radius: var(--radius-l);
   overflow: hidden;
   background: var(--bg-glass);
   -webkit-backdrop-filter: blur(16px) saturate(1.4);
@@ -160,7 +161,8 @@ body.is-subview .cab-hero__meta { margin-top: 14px; }
 }
 .cab-nav.is-expanded {
   width: 224px;
-  border-radius: var(--radius-l);
+  /* При развороте радиус растёт, но углы остаются заметно скруглёнными */
+  border-radius: calc(var(--radius-l) + 12px);
   background: color-mix(in oklab, var(--brand-base) 84%, transparent);
   border-color: var(--line-strong);
   box-shadow: 0 24px 70px rgb(0 0 0 / 0.4);

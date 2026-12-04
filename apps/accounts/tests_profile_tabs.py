@@ -52,12 +52,12 @@ class ProfileTabsPagesTests(ProfileTabsBase):
                 self.assertIn(reverse('accounts:login'), response['Location'])
 
     def test_profile_page_has_no_tabs(self):
-        """Вкладок на странице профиля быть не должно: блоки 01–03 идут подряд."""
+        """Вкладок на странице профиля быть не должно: блоки 00–04 идут подряд."""
         response = self.client.get(reverse('portal:profile'))
         content = response.content.decode()
         self.assertNotIn('profile-tabs__link', content)
         self.assertNotIn('Разделы профиля', content)
-        self.assertLess(content.index('Данные студента'), content.index('Студенческий билет'))
+        self.assertLess(content.index('Контакты и группа'), content.index('Студенческий билет'))
 
     def test_active_tab_follows_current_page(self):
         cases = {
