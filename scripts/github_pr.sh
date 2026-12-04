@@ -114,26 +114,25 @@ TARGET="${BRANCH:-$CURRENT}"
 git check-ref-format --branch "$TARGET" >/dev/null 2>&1 || die "недопустимое имя ветки: $TARGET"
 [ "$TARGET" != "$BASE" ] || die "PR из $BASE в $BASE невозможен — создайте рабочую ветку (--branch)"
 
-PYTHON_BIN="${GH_PYTHON:-python3}"
 python_api_ok() {
     "$1" - <<'PY' >/dev/null 2>&1
+import urllib.error
 import urllib.request
-urllib.request.urlopen('https://api.github.com', timeout=8).read(1)
+
+try:
+    urllib.request.urlopen('https://api.github.com', timeout=8).read(1)
+except urllib.error.HTTPError:
+    # 403 rate limit и другие HTTP-ответы тоже доказывают, что SSL и сеть работают.
+    pass
 PY
 }
-if ! command -v "$PYTHON_BIN" >/dev/null 2>&1 || ! python_api_ok "$PYTHON_BIN"; then
-    for candidate in "$ROOT/.venv/bin/python" "$HOME/Hermes/venvs/bgitu/bin/python" python3.11; do
-        case "$candidate" in
-            */*) [ -x "$candidate" ] || continue ;;
-            *) command -v "$candidate" >/dev/null 2>&1 || continue ;;
-        esac
-        if python_api_ok "$candidate"; then
-            PYTHON_BIN="$candidate"
-            break
-        fi
-    done
+PYTHON_BIN="${GH_PYTHON:-$HOME/Hermes/venvs/bgitu/bin/python}"
+if [ ! -x "$PYTHON_BIN" ]; then
+    PYTHON_BIN="$(command -v python3 || true)"
 fi
-command -v "$PYTHON_BIN" >/dev/null 2>&1 || die "не найден python с рабочими SSL-сертификатами (нужен для GitHub API; задайте GH_PYTHON)"
+[ -n "$PYTHON_BIN" ] || die "не найден python с рабочими SSL-сертификатами (нужен для GitHub API; задайте GH_PYTHON)"
+command -v "$PYTHON_BIN" >/dev/null 2>&1 || die "не найден python: $PYTHON_BIN"
+python_api_ok "$PYTHON_BIN" || die "python $PYTHON_BIN не видит api.github.com (SSL/сеть)"
 
 if [ -z "$MESSAGE" ]; then
     MESSAGE="chore: синхронизация $(date '+%Y-%m-%d %H:%M')"
