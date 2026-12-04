@@ -17,6 +17,11 @@ from apps.schedule.services import run_import
 DEMO_PASSWORD = 'demo12345'
 DEMO_STUDENTS = ('student', 'monitor', 'student1', 'student2', 'student3',
                  'student4', 'student5', 'student6', 'student7', 'student8')
+# Гость: ни группы, ни билета, ни истории — только профиль и контакты.
+GUEST_CONTACTS = (
+    ('phone', '+7 900 000-00-00', 'приёмная', True),
+    ('telegram', '@bgitu_guest', '', False),
+)
 SCHEDULE_FILE = 'fixtures/schedule/bgitu-2026-27-1semestr-IVT-IST-PI-PRI.xls'
 SCHEDULE_URL = 'https://bgitu.ru/studentu/raspisanie/ochnoe-obuchenie/2026-27/1-semestr/v8/'
 
@@ -28,6 +33,8 @@ ROLES = [
     ('dean', 'Деканат / учебный офис', 'Назначает группы и роли студентов, управляет расписанием.',
      {'can_manage_users': True, 'can_approve_roles': True, 'can_manage_schedule': True, 'can_grade': True, 'can_upload_works': False}),
     ('editor', 'Редактор сайта', 'Готовит контент; доступ к расписанию и курсам не нужен.',
+     {'can_upload_works': False}),
+    ('guest', 'Гость', 'Без студенческой информации: только профиль и контакты.',
      {'can_upload_works': False}),
     ('rector', 'Ректор / руководство', 'Видит сводные данные по всем группам.',
      {'can_view_all': True, 'can_upload_works': False}),
@@ -53,10 +60,11 @@ class Command(BaseCommand):
         self.make_schedule(users['developer'], options)
         groups = self.assign_groups(users)
         self.fill_student_profiles(users, groups)
+        self.sync_roles(users)
         self.make_courses(users, groups)
         self.make_requests(users)
         self.stdout.write(self.style.SUCCESS('Демо-данные готовы.'))
-        self.stdout.write('Вход: student / teacher / dean / admin / developer, пароль ' + DEMO_PASSWORD)
+        self.stdout.write('Вход: student / teacher / dean / admin / developer / guest, пароль ' + DEMO_PASSWORD)
 
     def make_roles(self):
         roles = {}
@@ -90,6 +98,9 @@ class Command(BaseCommand):
             profile.group = group
         profile.record_book = record
         profile.save()
+        # Сигнал создания User успел закэшировать профиль со старой ролью;
+        # сбрасываем кэш, чтобы дальше по коду user.profile был актуальным.
+        user.refresh_from_db()
         return user
 
     def make_users(self, roles):
@@ -103,6 +114,7 @@ class Command(BaseCommand):
             'teacher4': self.make_user('teacher4', 'Ирина', 'Рудакова', 'i.rudakova@bgitu.ru', roles['teacher']),
             'student': self.make_user('student', 'Георгий', 'Портнов', 'g.portnov@bgitu.ru', roles['student']),
             'monitor': self.make_user('monitor', 'Анна', 'Смирнова', 'a.smirnova@bgitu.ru', roles['monitor']),
+            'guest': self.make_user('guest', 'Елена', 'Гостева', 'guest@bgitu.ru', roles['guest']),
         }
         extra = [
             ('student1', 'Илья', 'Петров'),
@@ -119,6 +131,18 @@ class Command(BaseCommand):
                 username, first, last, f'{username}@bgitu.ru', roles['student']
             )
         return users
+
+    def sync_roles(self, users):
+        """Переносит основную ``role`` в ``roles`` у всех демо-профилей.
+
+        Идемпотентно: повторный запуск seed не плодит связей. Нужно, чтобы
+        новые шаблоны и проверки сразу видели роли, а старый ``role`` оставался
+        основной ролью.
+        """
+        for profile in Profile.objects.select_related('role').filter(user__in=list(users.values())):
+            if not profile.role_id:
+                continue
+            profile.roles.add(profile.role)
 
     def make_schedule(self, user, options):
         fixture = settings.BASE_DIR / SCHEDULE_FILE
@@ -216,6 +240,14 @@ class Command(BaseCommand):
             for kind, value, label, primary in contacts.get(key, []):
                 Contact.objects.get_or_create(
                     user=users[key], kind=kind, value=value,
+                    defaults={'label': label, 'is_primary': primary},
+                )
+
+        guest = users.get('guest')
+        if guest is not None:
+            for kind, value, label, primary in GUEST_CONTACTS:
+                Contact.objects.get_or_create(
+                    user=guest, kind=kind, value=value,
                     defaults={'label': label, 'is_primary': primary},
                 )
 

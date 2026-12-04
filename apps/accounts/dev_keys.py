@@ -104,6 +104,7 @@ def access_key_view(request):
         profile, _ = Profile.objects.get_or_create(user=request.user)
         profile.role = key.role
         profile.save(update_fields=['role'])
+        profile.roles.set([key.role])
         # Роль разработчика даёт доступ и в Django-админку: включаем staff/superuser.
         if key.role and key.role.is_developer:
             user = request.user

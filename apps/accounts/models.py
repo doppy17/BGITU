@@ -88,6 +88,12 @@ class Role(models.Model):
 class Profile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profile')
     role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name='profiles', null=True, blank=True)
+    # Несколько ролей у одного профиля. ``role`` остаётся основной ролью и
+    # источником прав для старого кода; ``roles`` дополняет её, а не заменяет.
+    roles = models.ManyToManyField(
+        Role, blank=True, related_name='multi_profiles', verbose_name='роли',
+        help_text='дополнительные роли; основная роль — в поле «роль»',
+    )
     group = models.ForeignKey('education.Group', on_delete=models.SET_NULL, related_name='profiles', null=True, blank=True)
     subgroup = models.CharField(
         'подгруппа', max_length=8, blank=True, default='',
@@ -213,6 +219,42 @@ class Profile(models.Model):
     def full_name(self):
         """ФИО в русском порядке — фамилия, имя (отчество в User не хранится)."""
         return self.display_name
+
+    @property
+    def all_roles(self):
+        """Все роли профиля: M2M ``roles``, иначе одна старая ``role``.
+
+        Основная ``role`` гарантированно попадает в список — даже если её
+        забыли продублировать в ``roles``: старый код и шаблоны не должны
+        терять права. Порядок — как в ``roles`` (по id), основная роль в конце,
+        если её там не было.
+        """
+        if self.pk is None:
+            return [self.role] if self.role_id and self.role else []
+        roles = list(self.roles.all())
+        if self.role_id and self.role not in roles:
+            roles.append(self.role)
+        return roles
+
+    @property
+    def primary_role(self):
+        """Основная роль: поле ``role``, иначе первая из ``roles``."""
+        if self.role_id and self.role:
+            return self.role
+        if self.pk is None:
+            return None
+        return self.roles.first()
+
+    @property
+    def role_codes(self):
+        """Коды всех ролей — для проверок вида «есть ли роль guest»."""
+        return {role.code for role in self.all_roles if role is not None}
+
+    @property
+    def is_guest_only(self):
+        """Гость: есть роль guest и нет студенческих ролей student/monitor."""
+        codes = self.role_codes
+        return 'guest' in codes and not ({'student', 'monitor'} & codes)
 
     @property
     def course(self):

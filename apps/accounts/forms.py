@@ -9,7 +9,7 @@ from django.core.validators import validate_email
 
 from apps.education.models import Group
 
-from .models import Contact, Profile
+from .models import Contact, Profile, Role
 
 # Фото профиля: не больше 5 МБ, только JPEG/PNG/WebP.
 MAX_PHOTO_SIZE = 5 * 1024 * 1024
@@ -269,9 +269,11 @@ class ProfileEditForm(forms.ModelForm):
 
         # Меняем только те поля, которые реально пришли в запросе: частичная
         # форма (например, только фото) не должна стирать институт и курс.
-        if 'institute' in self.data:
+        # Проверяем и ``self.fields``: у формы гостя студенческих полей нет,
+        # и подложенный в POST институт не должен попасть в профиль.
+        if 'institute' in self.fields and 'institute' in self.data:
             profile.institute_override = self.cleaned_data.get('institute') or ''
-        if 'course' in self.data:
+        if 'course' in self.fields and 'course' in self.data:
             value = self.cleaned_data.get('course') or ''
             profile.course_override = int(value) if value else None
 
@@ -510,14 +512,21 @@ class TicketForm(forms.ModelForm):
     """Поля студенческого билета, которые студент может заполнить сам.
 
     Все поля необязательны: билет заполняет деканат, но если данных нет,
-    студент вправе внести их сам. Номер билета и зачётную книжку форма
-    не трогает — они живут в профиле и редактируются отдельно.
+    студент вправе внести их сам — включая номер билета. Номер хранится как
+    обычная строка без уникальности: профиль уже однозначно связан с user.
     """
 
     class Meta:
         model = Profile
-        fields = ('ticket_order', 'ticket_issue_date', 'education_level', 'study_form', 'direction')
+        fields = (
+            'ticket_number', 'ticket_order', 'ticket_issue_date',
+            'education_level', 'study_form', 'direction',
+        )
         widgets = {
+            'ticket_number': forms.TextInput(attrs={
+                'class': 'input', 'maxlength': 32, 'placeholder': 'например, 25-2-040',
+                'autocomplete': 'off',
+            }),
             'ticket_order': forms.TextInput(attrs={
                 'class': 'input', 'maxlength': 60, 'placeholder': '№ 1234-с от 01.09.2025',
             }),
@@ -529,6 +538,7 @@ class TicketForm(forms.ModelForm):
             'direction': forms.TextInput(attrs={'class': 'input', 'maxlength': 160}),
         }
         labels = {
+            'ticket_number': 'Номер билета',
             'ticket_order': 'Приказ о зачислении',
             'ticket_issue_date': 'Дата выдачи билета',
             'education_level': 'Уровень образования',
@@ -539,6 +549,7 @@ class TicketForm(forms.ModelForm):
             'ticket_issue_date': {'invalid': 'Укажите дату в формате ДД.ММ.ГГГГ.'},
             'education_level': {'invalid_choice': 'Выберите уровень образования из списка.'},
             'study_form': {'invalid_choice': 'Выберите форму обучения из списка.'},
+            'ticket_number': {'max_length': 'Номер билета слишком длинный — не больше 32 символов.'},
             'ticket_order': {'max_length': 'Приказ слишком длинный — не больше 60 символов.'},
             'direction': {'max_length': 'Направление слишком длинное — не больше 160 символов.'},
         }
@@ -552,3 +563,61 @@ class TicketForm(forms.ModelForm):
                 field.choices = [('', '— не указано —')] + [
                     choice for choice in field.choices if choice[0]
                 ]
+
+
+class GuestProfileForm(ProfileEditForm):
+    """Данные гостя: ФИО, почта, телефон и фото — без студенческих полей.
+
+    У роли ``guest`` нет группы, курса, института и зачётки, поэтому форма
+    не принимает и не сохраняет эти поля — даже если их подложить в POST.
+    """
+
+    GUEST_FIELDS = ('last_name', 'first_name', 'email', 'phone', 'photo')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in list(self.fields):
+            if name not in self.GUEST_FIELDS:
+                del self.fields[name]
+
+
+class RolesForm(forms.Form):
+    """Роли пользователя: несколько ролей, первая отмеченная — основная.
+
+    ``developer`` доступен только разработчику: роль с полным доступом нельзя
+    ни выдать, ни снять обычному администратору. Порядок ролей сохраняется
+    в порядке чекбоксов в POST — его и использует вьюха для ``Profile.role``.
+    """
+
+    roles = forms.ModelMultipleChoiceField(
+        label='Роли',
+        queryset=Role.objects.order_by('name'),
+        required=True,
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={
+            'required': 'Отметьте хотя бы одну роль.',
+            'invalid_choice': 'Выберите роли из списка.',
+        },
+    )
+
+    def __init__(self, *args, can_assign_developer=False, **kwargs):
+        self.can_assign_developer = can_assign_developer
+        super().__init__(*args, **kwargs)
+        if not can_assign_developer:
+            self.fields['roles'].queryset = Role.objects.filter(
+                is_developer=False
+            ).order_by('name')
+
+    def clean_roles(self):
+        """Возвращает роли в порядке POST: первая отмеченная станет основной."""
+        roles = list(self.cleaned_data.get('roles') or [])
+        by_id = {str(role.pk): role for role in roles}
+        ordered = []
+        for raw in self.data.getlist('roles'):
+            role = by_id.get(str(raw))
+            if role is not None and role not in ordered:
+                ordered.append(role)
+        for role in roles:
+            if role not in ordered:
+                ordered.append(role)
+        return ordered

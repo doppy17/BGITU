@@ -1,27 +1,108 @@
-/* Раздел «Пользователи»: множественные фильтры на чекбоксах и read-only профиль.
+/* Раздел «Пользователи»: множественные фильтры на чекбоксах и профиль
+   пользователя с правкой для can_manage_users.
    Базовые компоненты (.panel, .input, .check, .data-table, .badge, .btn)
    берутся из components.css / cabinet.css — здесь только раскладка раздела. */
 
 /* ---------- Фильтры ---------- */
+/* Одна вертикальная логика: строка поиска со счётчиком → атрибуты
+   (роль/группа/курс/институт) → возраст и сортировка → действие. */
 .users-filters {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 14px;
-  align-items: start;
+  gap: 20px;
+  min-width: 0;
 }
-.users-search { grid-column: span 4; }
-.users-filter { grid-column: span 2; position: relative; min-width: 0; }
-.users-age { grid-column: span 3; display: grid; gap: 6px; min-width: 0; }
-.users-sort { grid-column: span 3; }
-.users-dir { grid-column: span 2; }
-.users-actions {
-  grid-column: span 4;
+
+.users-filters__toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-  align-self: end;
+  align-items: flex-end;
+  gap: 12px 20px;
+  min-width: 0;
 }
+.users-search {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.users-search__box { position: relative; display: block; min-width: 0; }
+.users-search__icon {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  width: 17px;
+  height: 17px;
+  margin-top: -9px;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+.users-search__input { padding-left: 40px; }
+
+.users-filters__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 46px;
+  margin: 0 0 0 auto;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--text);
+  white-space: nowrap;
+}
+.users-filters__count-label {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.users-filters__count-num {
+  color: var(--accent-text);
+  font: 600 1.125rem/1 var(--font-mono);
+}
+.users-filters__count-total {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.users-filters__section {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.users-filters__caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.users-filters__caption-note {
+  color: var(--text-muted);
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+
+.users-filters__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+  min-width: 0;
+}
+.users-filter { position: relative; min-width: 0; }
+.users-age {
+  display: grid;
+  grid-column: span 2;
+  gap: 6px;
+  min-width: 0;
+}
+.users-sort,
+.users-dir { min-width: 0; }
 
 .users-filter__head {
   display: grid;
@@ -79,6 +160,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.users-filter__value--empty { color: var(--text-muted); }
 .users-filter[open] { z-index: 40; }
 .users-filter__panel {
   position: absolute;
@@ -87,7 +169,7 @@
   z-index: 40;
   width: max-content;
   min-width: 100%;
-  max-width: 320px;
+  max-width: min(420px, calc(100vw - 32px));
   max-height: 300px;
   overflow: auto;
   padding: 8px 12px;
@@ -96,7 +178,10 @@
   background: var(--bg-raised);
   box-shadow: 0 18px 44px rgb(0 0 0 / 0.22);
 }
-.users-filter__panel--wide { max-width: 420px; }
+/* Последняя карточка прижата к правому краю: иначе панель институтов
+   уходила бы за пределы контента на средних экранах. */
+.users-filter:last-of-type .users-filter__panel { right: 0; left: auto; }
+.users-filter__panel--wide { max-width: min(420px, calc(100vw - 32px)); }
 .users-filter__check {
   min-height: 34px;
   padding-block: 4px;
@@ -110,14 +195,45 @@
   font-size: 0.75rem;
 }
 
+.users-filters__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.users-filters__hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.users-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .users-age__row { display: flex; align-items: center; gap: 6px; }
 .users-age__field { flex: 1 1 0; min-width: 0; }
 .users-age__dash { color: var(--text-faint); }
+/* Кастомный select рисует кнопку 42px, а .input — 46px; в одном ряду
+   с возрастом выравниваем их по высоте. */
+.users-sort .sel__btn,
+.users-dir .sel__btn { min-height: 46px; }
+.users-empty { display: grid; justify-items: start; gap: 8px; }
+.users-empty p { margin: 0; }
+.users-empty__hint { color: var(--text-muted); font-size: 0.8125rem; }
 
 /* ---------- Таблица ---------- */
 .view--users .btn { white-space: nowrap; }
 .users-table { min-width: 860px; }
 .users-table td.mono { white-space: nowrap; }
+/* Несколько ролей в ячейке: основная первой, остальные переносятся. */
+.users-roles { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .users-sort-link {
   color: inherit;
   text-decoration: none;
@@ -150,8 +266,8 @@
 .users-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .users-institute { min-width: 180px; max-width: 300px; }
 
-/* ---------- Профиль пользователя (только чтение) ---------- */
-.uprofile-hero { display: flex; align-items: center; gap: 20px; }
+/* ---------- Профиль пользователя: просмотр и правка ---------- */
+.uprofile-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
 .uprofile-avatar {
   display: grid;
   place-items: center;
@@ -219,15 +335,321 @@
 .uprofile-back a { color: var(--text-muted); text-decoration: none; }
 .uprofile-back a:hover { color: var(--accent-text); }
 
+/* ---------- Профиль: шапка с ролями и формы правки ---------- */
+.uprofile-hero__main { flex: 1 1 260px; min-width: 0; }
+.uprofile-hero__roles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.uprofile-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.uprofile-guest-note {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.uprofile-form { display: grid; gap: 18px; min-width: 0; }
+.uprofile-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+  min-width: 0;
+}
+.uprofile-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.uprofile-hint { color: var(--text-faint); font-size: 0.75rem; line-height: 1.5; }
+.uprofile-field { display: grid; gap: 6px; min-width: 0; }
+.uprofile-field--wide { grid-column: 1 / -1; }
+.uprofile-field__label {
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.uprofile-field .input { width: 100%; min-width: 0; }
+.uprofile-check { align-self: end; min-height: 46px; }
+.uprofile-note { margin: 0; color: var(--text-faint); line-height: 1.55; }
+
+/* Фото: текущий аватар и поле загрузки в одной строке. */
+.uprofile-photo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.uprofile-photo__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font: 700 1.25rem/1 var(--font-display);
+  text-transform: uppercase;
+}
+.uprofile-photo__avatar img { width: 100%; height: 100%; object-fit: cover; }
+.uprofile-photo__field { flex: 1 1 260px; min-width: 0; }
+.uprofile-photo__field .profile-edit__current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+}
+.uprofile-photo__field .profile-edit__current-link { color: var(--text-muted); overflow-wrap: anywhere; }
+.uprofile-photo__field .profile-edit__clear { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Роли: чекбоксы карточками, основная роль отмечена в списке. */
+.uprofile-roles { display: grid; gap: 14px; min-width: 0; }
+.uprofile-roles__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  min-width: 0;
+}
+.uprofile-role {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  cursor: pointer;
+  transition: border-color var(--dur-fast), background var(--dur-fast);
+}
+.uprofile-role:hover { border-color: var(--line-strong); background: var(--bg-panel); }
+.uprofile-role:has(input:checked) {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--line-strong));
+  background: var(--accent-soft);
+}
+.uprofile-role input { flex: none; margin-top: 2px; }
+.uprofile-role__body { display: grid; gap: 3px; min-width: 0; }
+.uprofile-role__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.uprofile-role__perms {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* Контакты: строка с раскрывающейся формой правки. */
+.uprofile-contact { border-bottom: 1px solid var(--line); }
+.uprofile-contact__box { min-width: 0; }
+.uprofile-contact__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.uprofile-contact__summary::-webkit-details-marker { display: none; }
+.uprofile-contact__summary::marker { content: ""; }
+.uprofile-contact__kind { width: 110px; flex: none; color: var(--text-faint); }
+.uprofile-contact__value { min-width: 0; overflow-wrap: anywhere; }
+.uprofile-contact__label { color: var(--text-faint); font-size: 0.75rem; }
+.uprofile-contact__toggle {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.uprofile-contact__summary:hover .uprofile-contact__toggle,
+.uprofile-contact__box[open] .uprofile-contact__toggle { color: var(--accent-text); }
+.uprofile-contact__editor { padding: 4px 0 16px; }
+.uprofile-contact__danger {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.uprofile-contact-add {
+  margin-top: 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+}
+.uprofile-contact-add__toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.uprofile-contact-add__toggle::-webkit-details-marker { display: none; }
+.uprofile-contact-add__toggle::marker { content: ""; }
+.uprofile-contact-add__plus {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.uprofile-contact-add__meta { color: var(--text-faint); margin-left: auto; }
+.uprofile-contact-add__form { padding: 2px 14px 16px; }
+
+/* Билет: карточка и раскрывающаяся форма. */
+.uprofile-facts--ticket { margin-bottom: 18px; }
+.uprofile-ticket-edit {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.uprofile-ticket-edit__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+.uprofile-ticket-edit__toggle::-webkit-details-marker { display: none; }
+.uprofile-ticket-edit__toggle::marker { content: ""; }
+.uprofile-ticket-edit__toggle:hover { color: var(--accent-text); }
+.uprofile-ticket-edit .uprofile-form { margin-top: 16px; }
+
+/* Успеваемость и история: таблицы прокручиваются внутри панели. */
+.uprofile-total {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+.uprofile-total b { color: var(--accent-text); font: 600 1.375rem/1 var(--font-mono); }
+.uprofile-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+.uprofile-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 560px;
+}
+.uprofile-table--hist { min-width: 900px; }
+.uprofile-table th,
+.uprofile-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.uprofile-table tr:last-child td { border-bottom: 0; }
+.uprofile-table th {
+  color: var(--text-faint);
+  font: 500 0.6875rem/1.4 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--bg-panel);
+}
+.uprofile-sem__head td { background: var(--bg-panel); }
+.uprofile-sem__num { color: var(--accent-text); font: 600 1rem/1 var(--font-mono); }
+.uprofile-sem__meta { margin-left: 10px; }
+.uprofile-sem__avg { margin-left: 10px; color: var(--text-muted); }
+.uprofile-course__meta { display: block; color: var(--text-faint); font-size: 0.6875rem; }
+.uprofile-grade { font: 600 0.9375rem/1.3 var(--font-text); }
+.uprofile-grade--debt { color: var(--warn); }
+.uprofile-date { display: block; font-size: 0.6875rem; }
+.uprofile-table--hist td { font-size: 0.8125rem; }
+.uprofile-hist__badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+.uprofile-hist__row--enrollment .uprofile-hist__badge {
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+  color: var(--accent-text);
+}
+.uprofile-hist__org { display: block; color: var(--text-muted); }
+.uprofile-hist__program { display: block; color: var(--text-faint); font-size: 0.6875rem; }
+
 /* ---------- Адаптив ---------- */
-@media (max-width: 1100px) {
-  .users-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .users-search { grid-column: 1 / -1; }
-  .users-filter { grid-column: span 2; }
-  .users-age { grid-column: span 3; }
-  .users-sort { grid-column: span 3; }
-  .users-dir { grid-column: span 2; }
-  .users-actions { grid-column: span 4; }
+@media (max-width: 1279px) {
+  .users-filters__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .users-age { grid-column: span 2; }
+  .users-sort,
+  .users-dir { grid-column: span 1; }
+  /* На планшетах панель раскрывается в потоке: поповер шириной 420px
+     у правого края сетки выходил бы за контент. */
+  .users-filter__panel {
+    position: static;
+    width: 100%;
+    max-width: none;
+    max-height: 280px;
+    margin-top: 8px;
+    box-shadow: none;
+  }
+  .users-filter:last-of-type .users-filter__panel { right: auto; left: auto; }
+  .users-filter[open] { z-index: auto; }
+}
+
+/* На узких экранах select.js показывает список нижней панелью внутри
+   таблиц; для фильтров делаем то же самое, иначе список сортировки
+   открывался бы ниже кромки экрана. */
+@media (max-width: 1099px) {
+  .users-filters .sel__panel {
+    position: fixed;
+    top: auto;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 12px;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: min(60vh, 320px);
+    border-radius: var(--radius-m);
+    box-shadow: 0 22px 60px rgb(0 0 0 / 0.38);
+  }
 }
 
 @media (max-width: 900px) {
@@ -235,26 +657,36 @@
 }
 
 @media (max-width: 680px) {
-  .users-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .users-search,
-  .users-age,
-  .users-sort,
-  .users-dir,
-  .users-actions { grid-column: 1 / -1; }
-  .users-filter { grid-column: span 1; }
+  .users-filters { gap: 16px; }
+  .users-filters__toolbar { align-items: stretch; gap: 10px; }
+  .users-search { flex-basis: 100%; }
+  .users-filters__count { align-self: flex-start; min-height: 38px; margin-left: 0; }
+  .users-filters__grid { gap: 8px; }
   .users-filter[open] { grid-column: 1 / -1; }
-  .users-actions { justify-content: flex-start; }
-  .users-filter__panel {
-    position: static;
-    width: 100%;
-    max-width: none;
-    max-height: 260px;
-    margin-top: 8px;
-    box-shadow: none;
-  }
+  .users-filter__head { min-height: 62px; padding: 7px 30px 7px 10px; }
+  .users-filter__value { font-size: 0.8125rem; }
+  .users-filter__panel { max-height: 260px; }
+  .users-filters__foot { align-items: flex-start; }
+  .users-actions { width: 100%; margin-left: 0; }
+  .users-actions .btn { flex: 1 1 auto; justify-content: center; }
   .uprofile-hero { align-items: flex-start; gap: 14px; }
   .uprofile-avatar { width: 64px; height: 64px; }
   .uprofile-avatar__initials { font-size: 1.15rem; }
   .uprofile-facts__row { grid-template-columns: 1fr; gap: 4px; }
   .uprofile-contacts__kind { width: auto; }
+  /* Одна колонка на телефоне: формы и роли не выходят за панель. */
+  .uprofile-form__grid,
+  .uprofile-roles__grid { grid-template-columns: 1fr; }
+  .uprofile-field--wide { grid-column: auto; }
+  .uprofile-photo { align-items: flex-start; }
+  .uprofile-photo__avatar { width: 56px; height: 56px; }
+  .uprofile-contact__kind { width: auto; }
+  .uprofile-contact__toggle { margin-left: 0; }
+  .uprofile-contact-add__meta { display: none; }
+  .uprofile-table--hist { min-width: 720px; }
+}
+
+@media (max-width: 560px) {
+  .users-sort,
+  .users-dir { grid-column: 1 / -1; }
 }

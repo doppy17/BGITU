@@ -383,6 +383,28 @@ body.menu-open { overflow: hidden; }
 .check input:checked,
 .task input:checked,
 .checkbox:checked { background: var(--accent); border-color: var(--accent); }
+/* Одиночный чекбокс в профиле: мягкий hover и аккуратная заливка —
+   остальные чекбоксы (.check/.task) не затрагиваются. */
+.checkbox {
+  background: var(--bg-panel);
+  box-shadow: inset 0 1px 1px color-mix(in oklab, var(--brand-base) 12%, transparent);
+  transition: background var(--dur-fast), border-color var(--dur-fast),
+    box-shadow var(--dur-fast), transform 90ms var(--ease);
+}
+.checkbox:hover {
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--line-strong));
+  background: color-mix(in oklab, var(--accent) 10%, var(--bg-panel));
+}
+.checkbox:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.checkbox:checked:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.checkbox:active { transform: scale(0.94); }
 .check input[type="checkbox"]:checked::after,
 .task input[type="checkbox"]:checked::after,
 .checkbox[type="checkbox"]:checked::after {

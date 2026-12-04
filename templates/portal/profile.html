@@ -19,7 +19,7 @@
     <div class="profile-hero__main">
       <h1 class="profile-hero__name" id="profileName">{{ p.full_name|default:'Профиль' }}</h1>
       <p class="profile-hero__role">
-        <span class="badge badge--accent">{% firstof role.name p.role.name current_role.name 'Студент' %}</span>
+        {% for r in roles %}<span class="badge badge--accent">{{ r.name }}</span>{% if not forloop.last %} {% endif %}{% empty %}<span class="badge badge--accent">{% firstof role.name p.role.name current_role.name 'Студент' %}</span>{% endfor %}
       </p>
     </div>
 
@@ -29,30 +29,33 @@
     </a>
   </section>
 
-  <!-- ============ 01 · Контакты и группа ============ -->
+  <!-- ============ 01 · Контакты ============ -->
   <section class="panel profile-panel profile-contact-panel" id="profileContacts" aria-labelledby="profileContactsTitle">
     <header class="panel__head profile-panel__head">
       <span class="panel__num mono">01</span>
       <div class="panel__title">
-        <h2 id="profileContactsTitle">Контакты и группа</h2>
+        <h2 id="profileContactsTitle">{% if is_guest %}Контакты{% else %}Контакты и группа{% endif %}</h2>
       </div>
     </header>
 
     <div class="profile-contact-list">
-      {% if show_group %}
+      {% if show_group and not is_guest %}
       <details class="profile-contact profile-contact--group">
         <summary class="profile-contact__row">
           <span class="profile-contact__kind mono">Группа</span>
           <span class="profile-contact__value">
             <span class="profile-contact__main mono">{{ p.group.code|default:'не указана' }}</span>
           </span>
-          <span class="profile-contact__toggle">Изменить</span>
+          <span class="profile-contact__toggle">
+            <span class="profile-contact__toggle-label profile-contact__toggle-label--edit">Изменить</span>
+            <span class="profile-contact__toggle-label profile-contact__toggle-label--close">Свернуть</span>
+          </span>
         </summary>
         <div class="profile-contact__editor">
           <form class="profile-contact__form" method="post" action="{% url 'portal:profile' %}">
             {% csrf_token %}
             <input type="hidden" name="action" value="group-save">
-            <div class="profile-contact__grid">
+            <div class="profile-contact__grid profile-contact__grid--single">
               <label class="profile-field" for="{{ group_form.group.id_for_label }}">
                 <span class="profile-field__label mono">Группа</span>
                 {{ group_form.group }}
@@ -60,6 +63,7 @@
             </div>
             <div class="profile-contact__actions">
               <button class="btn btn--accent btn--sm" type="submit">Сохранить</button>
+              <a class="btn btn--ghost btn--sm" href="{% url 'portal:profile' %}" data-profile-details-close>Отмена</a>
               <span class="profile-contact__hint mono">краткий код, например ИСТ-201</span>
             </div>
           </form>
@@ -73,13 +77,16 @@
           <span class="profile-contact__value">
             <span class="profile-contact__main">{{ user.email|default:'не указана' }}</span>
           </span>
-          <span class="profile-contact__toggle">Изменить</span>
+          <span class="profile-contact__toggle">
+            <span class="profile-contact__toggle-label profile-contact__toggle-label--edit">Изменить</span>
+            <span class="profile-contact__toggle-label profile-contact__toggle-label--close">Свернуть</span>
+          </span>
         </summary>
         <div class="profile-contact__editor">
           <form class="profile-contact__form" method="post" action="{% url 'portal:profile' %}">
             {% csrf_token %}
             <input type="hidden" name="action" value="email-save">
-            <div class="profile-contact__grid">
+            <div class="profile-contact__grid profile-contact__grid--single">
               <label class="profile-field" for="{{ email_form.email.id_for_label }}">
                 <span class="profile-field__label mono">Почта</span>
                 {{ email_form.email }}
@@ -87,6 +94,7 @@
             </div>
             <div class="profile-contact__actions">
               <button class="btn btn--accent btn--sm" type="submit">Сохранить</button>
+              <a class="btn btn--ghost btn--sm" href="{% url 'portal:profile' %}" data-profile-details-close>Отмена</a>
               <span class="profile-contact__hint mono">адрес входа в кабинет</span>
             </div>
           </form>
@@ -100,13 +108,16 @@
           <span class="profile-contact__value">
             <span class="profile-contact__main">{{ legacy_phone }}</span>
           </span>
-          <span class="profile-contact__toggle">Изменить</span>
+          <span class="profile-contact__toggle">
+            <span class="profile-contact__toggle-label profile-contact__toggle-label--edit">Изменить</span>
+            <span class="profile-contact__toggle-label profile-contact__toggle-label--close">Свернуть</span>
+          </span>
         </summary>
         <div class="profile-contact__editor">
           <form class="profile-contact__form" method="post" action="{% url 'portal:profile' %}">
             {% csrf_token %}
             <input type="hidden" name="action" value="phone-save">
-            <div class="profile-contact__grid">
+            <div class="profile-contact__grid profile-contact__grid--single">
               <label class="profile-field" for="{{ phone_form.phone.id_for_label }}">
                 <span class="profile-field__label mono">Телефон</span>
                 {{ phone_form.phone }}
@@ -114,6 +125,7 @@
             </div>
             <div class="profile-contact__actions">
               <button class="btn btn--accent btn--sm" type="submit">Сохранить</button>
+              <a class="btn btn--ghost btn--sm" href="{% url 'portal:profile' %}" data-profile-details-close>Отмена</a>
               <span class="profile-contact__hint mono">например +7 900 000-00-00</span>
             </div>
           </form>
@@ -131,7 +143,10 @@
             <span class="profile-contact__meta mono">{% if contact.is_primary %}основной{% endif %}{% if contact.is_primary and contact.label %} · {% endif %}{{ contact.label }}</span>
             {% endif %}
           </span>
-          <span class="profile-contact__toggle">Изменить</span>
+          <span class="profile-contact__toggle">
+            <span class="profile-contact__toggle-label profile-contact__toggle-label--edit">Изменить</span>
+            <span class="profile-contact__toggle-label profile-contact__toggle-label--close">Свернуть</span>
+          </span>
         </summary>
 
         <div class="profile-contact__editor">
@@ -143,7 +158,7 @@
             <div class="profile-contact__grid">
               <label class="profile-field profile-field--wide" for="contactValue{{ contact.pk }}">
                 <span class="profile-field__label mono">{{ contact.get_kind_display }}</span>
-                <input class="input" id="contactValue{{ contact.pk }}" type="text" name="value" maxlength="200" required autocomplete="off" value="{{ contact.value }}">
+                <input class="input" id="contactValue{{ contact.pk }}" type="text" name="value" maxlength="200" required autocomplete="off" value="{{ contact.value }}" placeholder="{{ contact.placeholder }}">
               </label>
               <label class="profile-field" for="contactLabel{{ contact.pk }}">
                 <span class="profile-field__label mono">Подпись</span>
@@ -156,6 +171,7 @@
             </div>
             <div class="profile-contact__actions">
               <button class="btn btn--accent btn--sm" type="submit">Сохранить</button>
+              <a class="btn btn--ghost btn--sm" href="{% url 'portal:profile' %}" data-profile-details-close>Отмена</a>
             </div>
           </form>
 
@@ -180,8 +196,12 @@
 
     <details class="profile-contact-add">
       <summary class="profile-contact-add__toggle">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        Добавить контакт
+        <span class="profile-contact-add__icon" aria-hidden="true">
+          <svg class="profile-contact-add__plus" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          <svg class="profile-contact-add__minus" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+        </span>
+        <span class="profile-contact-add__label">Добавить контакт</span>
+        <span class="profile-contact-add__meta mono" aria-hidden="true">телефон, почта, мессенджер</span>
       </summary>
       <form class="profile-contact-add__form" method="post" action="{% url 'accounts:contact_add' %}">
         {% csrf_token %}
@@ -189,13 +209,13 @@
         <div class="profile-contact__grid">
           <label class="profile-field" for="contactKindNew">
             <span class="profile-field__label mono">Тип</span>
-            <select class="input" id="contactKindNew" name="kind" required>
-              {% for value, label in contact_kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            <select class="input" id="contactKindNew" name="kind" required data-contact-kind>
+              {% for kind in contact_kinds %}<option value="{{ kind.value }}" data-placeholder="{{ kind.placeholder }}">{{ kind.label }}</option>{% endfor %}
             </select>
           </label>
           <label class="profile-field profile-field--wide" for="contactValueNew">
             <span class="profile-field__label mono">Контакт</span>
-            <input class="input" id="contactValueNew" type="text" name="value" maxlength="200" required autocomplete="off" placeholder="+7 900 000-00-00, name@example.ru или @nickname">
+            <input class="input" id="contactValueNew" type="text" name="value" maxlength="200" required autocomplete="off" placeholder="{{ contact_kinds.0.placeholder }}" data-contact-value>
           </label>
           <label class="profile-field" for="contactLabelNew">
             <span class="profile-field__label mono">Подпись</span>
@@ -208,12 +228,14 @@
         </div>
         <div class="profile-contact__actions">
           <button class="btn btn--accent btn--sm" type="submit">Добавить</button>
-          <span class="profile-contact__hint mono">телефон, почта или мессенджер</span>
+          <a class="btn btn--ghost btn--sm" href="{% url 'portal:profile' %}" data-profile-details-close>Отмена</a>
+          <span class="profile-contact__hint mono">значение проверим по выбранному типу</span>
         </div>
       </form>
     </details>
   </section>
 
+  {% if not is_guest %}
   <!-- ============ 02 · Студенческий билет ============ -->
   <section class="panel profile-panel profile-ticket" aria-labelledby="profileTicketTitle">
     <details class="profile-ticket__box" open>
@@ -271,9 +293,13 @@
           </div>
         </dl>
       </div>
+
+      {% include 'accounts/_profile_ticket_form.html' %}
     </details>
   </section>
+  {% endif %}
 
+  {% if not is_guest %}
   <!-- ============ 03 · Успеваемость и рейтинг (объединены 04 и 05) ============ -->
   <section class="panel profile-panel" aria-labelledby="profilePerformanceTitle">
     {% firstof total_average average as total %}
@@ -332,7 +358,9 @@
       </section>
     </div>
   </section>
+  {% endif %}
 
+  {% if not is_guest %}
   <!-- ============ 04 · История перемещений ============ -->
   <section class="panel profile-panel" aria-labelledby="profileHistoryTitle">
     <header class="panel__head profile-panel__head">
@@ -343,46 +371,65 @@
     </header>
 
     {% if history_events %}
-    <ol class="profile-tl">
-      {% for event in history_events %}
-      <li class="profile-tl__item profile-tl__item--{{ event.kind }}">
-        {% if event.date_label %}
-        <time class="profile-tl__date mono dim" datetime="{{ event.date_iso }}">{{ event.date_label }}</time>
-        {% else %}
-        <span class="profile-tl__date mono dim">—</span>
-        {% endif %}
-        <div class="profile-tl__body">
-          <p class="profile-tl__kind mono">{{ event.label }}</p>
-          <p class="profile-tl__change">
-            {% if event.is_group %}
+    <div class="profile-hist-wrap">
+      <table class="profile-hist">
+        <caption class="visually-hidden">История перемещений: дата, событие, курс, откуда, куда, институт / направление, основание</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="profile-hist__th-date">Дата</th>
+            <th scope="col" class="profile-hist__th-event">Событие</th>
+            <th scope="col" class="profile-hist__th-course">Курс</th>
+            <th scope="col">Откуда</th>
+            <th scope="col">Куда</th>
+            <th scope="col" class="profile-hist__th-study">Институт / направление</th>
+            <th scope="col" class="profile-hist__th-reason">Основание</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for event in history_events %}
+          <tr class="profile-hist__row profile-hist__row--{{ event.kind }}">
+            <td class="profile-hist__date" data-label="Дата">
+              {% if event.date_label %}<time datetime="{{ event.date_iso }}">{{ event.date_label }}</time>{% else %}—{% endif %}
+            </td>
+            <td class="profile-hist__event" data-label="Событие">
+              <span class="profile-hist__badge profile-hist__badge--{{ event.kind }}">{{ event.label }}</span>
+            </td>
+            <td class="profile-hist__course" data-label="Курс"><span class="profile-hist__value">{{ event.course_label|default:'—' }}</span></td>
+            <td class="profile-hist__place" data-label="Откуда">
+              <span class="profile-hist__value">
               {% if event.from_group %}
-              <span class="profile-tl__place">
-                <span class="profile-tl__org">{{ university_short }}</span>
-                <span class="visually-hidden">, группа </span>
-                <span class="profile-tl__group">{{ event.from_group }}</span>
-              </span>
-              <span class="profile-tl__arrow" aria-hidden="true"></span>
+              <span class="profile-hist__org">{{ university_short }}</span>
+              <span class="profile-hist__group">{{ event.from_group }}</span>
+              {% else %}
+              <span class="profile-hist__dash">—</span>
               {% endif %}
-              <span class="profile-tl__place profile-tl__place--to">
-                <span class="profile-tl__org">{{ university_short }}</span>
-                <span class="visually-hidden">, группа </span>
-                <span class="profile-tl__group">{{ event.to_group|default:'—' }}</span>
               </span>
-            {% else %}
-              <span class="profile-tl__from">{{ event.from_value|default:'—' }}</span>
-              <span class="profile-tl__arrow" aria-hidden="true"></span>
-              <span class="profile-tl__to">{{ event.to_value|default:'—' }}</span>
-            {% endif %}
-          </p>
-          {% if event.notes %}
-          <ul class="profile-tl__notes">
-            {% for note in event.notes %}<li>{{ note }}</li>{% endfor %}
-          </ul>
-          {% endif %}
-        </div>
-      </li>
-      {% endfor %}
-    </ol>
+            </td>
+            <td class="profile-hist__place profile-hist__place--to" data-label="Куда">
+              <span class="profile-hist__value">
+              {% if event.to_group %}
+              <span class="profile-hist__org">{{ university_short }}</span>
+              <span class="profile-hist__group">{{ event.to_group }}</span>
+              {% else %}
+              <span class="profile-hist__dash">—</span>
+              {% endif %}
+              </span>
+            </td>
+            <td class="profile-hist__study" data-label="Институт / направление">
+              <span class="profile-hist__value">
+              {% if event.institute %}<span class="profile-hist__institute">{{ event.institute }}</span>{% endif %}
+              {% if event.program %}<span class="profile-hist__program">{{ event.program }}</span>{% endif %}
+              {% if not event.institute and not event.program %}<span class="profile-hist__dash">—</span>{% endif %}
+              </span>
+            </td>
+            <td class="profile-hist__reason{% if event.reason_missing %} is-missing{% endif %}" data-label="Основание">
+              <span class="profile-hist__value">{{ event.reason|default:'—' }}</span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
     {% else %}
     <div class="profile-empty profile-empty--history">
       <span class="profile-empty__label mono">нет записей</span>
@@ -391,6 +438,7 @@
     </div>
     {% endif %}
   </section>
+  {% endif %}
 
   <!-- ============ Выход — внизу страницы, вне блоков ============ -->
   <form class="profile-logout" method="post" action="{% url 'accounts:logout' %}">
@@ -404,4 +452,5 @@
 
 {% block scripts %}
 <script src="{% static 'js/profile-inline.js' %}" defer></script>
+<script src="{% static 'js/profile.js' %}" defer></script>
 {% endblock %}

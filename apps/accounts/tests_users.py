@@ -1,4 +1,4 @@
-"""Раздел «Пользователи»: список всех ролей, множественные фильтры, read-only профиль."""
+"""Раздел «Пользователи»: список всех ролей, множественные фильтры, профиль."""
 from datetime import date
 
 from django.contrib.auth.models import User
@@ -208,7 +208,7 @@ class UsersDirectoryTests(TestCase):
             self.assertIn(f'type="checkbox" name="{name}"', content)
         self.assertNotIn('multiple', content)
 
-    # --- Read-only профиль ---------------------------------------------
+    # --- Профиль: просмотр и правка ------------------------------------
 
     def test_profile_opens_for_manager(self):
         self.client.force_login(self.dean)
@@ -220,25 +220,37 @@ class UsersDirectoryTests(TestCase):
         self.assertContains(response, 'Институт Б')
         self.assertContains(response, 'student_b@example.ru')
         self.assertContains(response, 'ЭК-201/07')
-        self.assertContains(response, 'только просмотр')
 
-    def test_profile_has_no_editing_forms(self):
+    def test_profile_has_editing_forms(self):
         self.client.force_login(self.dean)
         response = self.client.get(reverse('accounts:user_profile', args=[self.student_b.id]))
         main = response.content.decode().split('<main', 1)[1].split('</main>', 1)[0]
-        self.assertNotIn('<form', main)
-        self.assertNotIn('csrfmiddlewaretoken', main)
+        self.assertIn('<form', main)
+        self.assertIn('csrfmiddlewaretoken', main)
+        for action in (
+            'profile-save', 'ticket-save', 'contact-add', 'roles-save',
+        ):
+            self.assertIn(f'name="action" value="{action}"', main)
+        self.assertIn('Сохранить данные', main)
         self.assertNotIn('profile_edit', main)
         self.assertNotIn('student_update', main)
-        self.assertNotIn('Изменить', main)
 
-    def test_profile_forbidden_for_student_and_read_only_by_method(self):
+    def test_profile_forbidden_for_student(self):
         url = reverse('accounts:user_profile', args=[self.student_a.id])
         self.client.force_login(self.student_b)
         self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(
+            self.client.post(url, {'action': 'profile-save', 'last_name': 'Взлом'}).status_code,
+            403,
+        )
+        self.student_a.refresh_from_db()
+        self.assertEqual(self.student_a.last_name, 'Антонов')
 
+    def test_profile_post_without_action_changes_nothing(self):
         self.client.force_login(self.dean)
-        self.assertEqual(self.client.post(url, {'role': self.teacher_role.id}).status_code, 405)
+        url = reverse('accounts:user_profile', args=[self.student_a.id])
+        response = self.client.post(url, {'role': self.teacher_role.id})
+        self.assertEqual(response.status_code, 302)
         self.student_a.profile.refresh_from_db()
         self.assertEqual(self.student_a.profile.role, self.student_role)
 
@@ -255,3 +267,105 @@ class UsersDirectoryTests(TestCase):
         self.assertContains(response, 'data-tip="Пользователи"')
         self.assertContains(response, 'cab-nav__lbl">Пользователи</span>')
         self.assertNotContains(response, 'cab-nav__lbl">Студенты</span>')
+
+
+class MultiRoleUsersDirectoryTests(TestCase):
+    """«Пользователи» с несколькими ролями: фильтр, таблица, сортировка.
+
+    Основная роль — ``Profile.role``, дополнительные — ``Profile.roles``.
+    Пользователь обязан находиться по любой своей роли, а в строке таблицы
+    показываются все роли, основная первой.
+    """
+
+    def setUp(self):
+        self.student_role = Role.objects.create(code='student', name='Студент', can_upload_works=True)
+        self.monitor_role = Role.objects.create(code='monitor', name='Староста группы', can_grade=True)
+        self.teacher_role = Role.objects.create(code='teacher', name='Преподаватель', can_create_courses=True)
+        self.dean_role = Role.objects.create(code='dean', name='Деканат', can_manage_users=True)
+
+        self.manager = self.make_user('dean_m', 'Морозова', 'Мария', self.dean_role)
+        # Основная роль — преподаватель, дополнительные — студент и староста.
+        self.multi = self.make_user('multi_x', 'Никитин', 'Никита', self.teacher_role)
+        self.multi.profile.roles.set([self.student_role, self.monitor_role])
+        # Основная — студент, вторая — староста: пересекается с multi_x.
+        self.second = self.make_user('second_x', 'Орлова', 'Ольга', self.student_role)
+        self.second.profile.roles.set([self.monitor_role])
+        self.single = self.make_user('single_x', 'Петров', 'Пётр', self.teacher_role)
+
+    def make_user(self, username, last_name, first_name, role):
+        user = User.objects.create_user(
+            username=username,
+            password='***',
+            first_name=first_name,
+            last_name=last_name,
+            email=f'{username}@example.ru',
+        )
+        profile = user.profile
+        profile.role = role
+        profile.save()
+        return user
+
+    def usernames(self, response):
+        return {profile.user.username for profile in response.context['profiles']}
+
+    def table_rows(self, response):
+        tbody = response.content.decode().split('<tbody>', 1)[1].split('</tbody>', 1)[0]
+        return tbody.split('<tr>')
+
+    def row_for(self, response, username):
+        return next(row for row in self.table_rows(response) if f'@{username}' in row)
+
+    # --- Фильтр ---------------------------------------------------------
+
+    def test_filter_finds_user_by_secondary_role(self):
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse('accounts:students'), {'role': self.monitor_role.id})
+        self.assertEqual(response.status_code, 200)
+        self.assertSetEqual(self.usernames(response), {'multi_x', 'second_x'})
+        self.assertEqual(response.context['filtered_count'], 2)
+
+        only_primary = self.client.get(reverse('accounts:students'), {'role': self.student_role.id})
+        self.assertSetEqual(self.usernames(only_primary), {'multi_x', 'second_x'})
+
+    def test_two_role_filter_returns_union_without_duplicates(self):
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse('accounts:students'), {
+            'role': [self.student_role.id, self.monitor_role.id],
+        })
+        # multi_x подходит по обеим ролям, но строка одна.
+        self.assertSetEqual(self.usernames(response), {'multi_x', 'second_x'})
+        profiles = list(response.context['profiles'])
+        self.assertEqual(len(profiles), 2)
+        self.assertEqual(len({profile.pk for profile in profiles}), 2)
+        self.assertEqual(response.context['filtered_count'], 2)
+        self.assertEqual(response.context['total_count'], 4)
+
+    # --- Таблица --------------------------------------------------------
+
+    def test_table_shows_every_role_with_primary_first(self):
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse('accounts:students'))
+
+        row = self.row_for(response, 'multi_x')
+        self.assertEqual(row.count('class="badge'), 3)
+        self.assertLess(row.index('Преподаватель'), row.index('Студент'))
+        self.assertLess(row.index('Студент'), row.index('Староста группы'))
+
+        single_row = self.row_for(response, 'single_x')
+        self.assertEqual(single_row.count('class="badge'), 1)
+        self.assertIn('Преподаватель', single_row)
+        self.assertNotIn('Староста группы', single_row)
+
+    # --- Сортировка -----------------------------------------------------
+
+    def test_role_sort_uses_primary_role_only(self):
+        self.client.force_login(self.manager)
+        response = self.client.get(reverse('accounts:students'), {'sort': 'role', 'dir': 'desc'})
+        ordered = [profile.user.username for profile in response.context['profiles']]
+        self.assertEqual(len(ordered), 4)
+        # По основной роли: Студент (second_x), затем Преподаватель (multi_x,
+        # single_x), затем Деканат (dean_m). Вторичная «Староста группы»
+        # у multi_x на порядок не влияет.
+        self.assertEqual(ordered[0], 'second_x')
+        self.assertSetEqual(set(ordered[1:3]), {'multi_x', 'single_x'})
+        self.assertEqual(ordered[3], 'dean_m')

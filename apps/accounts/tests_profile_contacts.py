@@ -240,6 +240,19 @@ class ContactViewTests(ContactsBase):
         self.assertContains(response, 'не указана')
         self.assertContains(response, 'Добавить контакт')
 
+    def test_contact_placeholders_follow_kind(self):
+        """Подсказка в поле контакта — пример формата выбранного типа."""
+        Contact.objects.create(
+            user=self.user, kind=Contact.KIND_TELEGRAM, value='@pc_student',
+        )
+
+        response = self.client.get(reverse('portal:profile'))
+
+        self.assertContains(response, 'placeholder="@nickname"')
+        self.assertContains(response, 'data-placeholder="name@example.ru"')
+        self.assertContains(response, 'data-placeholder="vk.com/nickname или @nickname"')
+        self.assertContains(response, 'data-contact-kind')
+
     def test_contacts_tab_page_has_form(self):
         response = self.client.get(reverse('accounts:profile_contacts'))
         self.assertEqual(response.status_code, 200)
@@ -252,6 +265,7 @@ class TicketSaveTests(ContactsBase):
 
     def test_ticket_fields_are_saved(self):
         response = self.client.post(reverse('accounts:ticket_save'), {
+            'ticket_number': '25-2-040',
             'ticket_order': '№ 1234-с от 01.09.2025',
             'ticket_issue_date': '2025-09-01',
             'education_level': Profile.LEVEL_BACHELOR,
@@ -261,6 +275,7 @@ class TicketSaveTests(ContactsBase):
 
         self.assertRedirects(response, reverse('portal:profile'))
         profile = Profile.objects.get(user=self.user)
+        self.assertEqual(profile.ticket_number, '25-2-040')
         self.assertEqual(profile.ticket_order, '№ 1234-с от 01.09.2025')
         self.assertEqual(profile.ticket_issue_date, date(2025, 9, 1))
         self.assertEqual(profile.education_level, Profile.LEVEL_BACHELOR)
@@ -268,10 +283,15 @@ class TicketSaveTests(ContactsBase):
         self.assertEqual(profile.direction, '09.03.02 Информационные системы и технологии')
 
     def test_ticket_fields_are_optional_and_can_be_cleared(self):
+        profile = Profile.objects.get(user=self.user)
+        profile.ticket_number = '25-2-040'
+        profile.save(update_fields=['ticket_number'])
+
         response = self.client.post(reverse('accounts:ticket_save'), {})
         self.assertRedirects(response, reverse('portal:profile'))
 
         profile = Profile.objects.get(user=self.user)
+        self.assertEqual(profile.ticket_number, '')
         self.assertEqual(profile.ticket_order, '')
         self.assertIsNone(profile.ticket_issue_date)
         self.assertEqual(profile.education_level, '')
@@ -304,24 +324,26 @@ class TicketSaveTests(ContactsBase):
         self.assertFalse(response.json()['ok'])
         self.assertEqual(Profile.objects.get(user=self.user).education_level, '')
 
-    def test_ticket_save_does_not_touch_ticket_number(self):
+    def test_ticket_number_is_saved(self):
         profile = Profile.objects.get(user=self.user)
         profile.ticket_number = 'СТ-777777'
         profile.save(update_fields=['ticket_number'])
 
         self.client.post(reverse('accounts:ticket_save'), {
+            'ticket_number': 'СТ-888888',
             'ticket_order': '№ 1', 'education_level': Profile.LEVEL_MASTER,
         })
 
         profile.refresh_from_db()
-        self.assertEqual(profile.ticket_number, 'СТ-777777')
+        self.assertEqual(profile.ticket_number, 'СТ-888888')
         self.assertEqual(profile.education_level, Profile.LEVEL_MASTER)
 
-    def test_ticket_form_is_not_on_profile_page_but_view_works(self):
-        """Блок 02 показывает билет без формы, сохранение остаётся по URL."""
+    def test_ticket_form_is_on_profile_page(self):
+        """Блок 02 показывает билет и раскрывающуюся форму сохранения."""
         response = self.client.get(reverse('portal:profile'))
-        self.assertNotContains(response, reverse('accounts:ticket_save'))
-        self.assertNotContains(response, 'Заполнить данные билета')
+        self.assertContains(response, reverse('accounts:ticket_save'))
+        self.assertContains(response, 'Изменить')
+        self.assertContains(response, 'ticket_number')
 
         response = self.client.post(reverse('accounts:ticket_save'), {
             'ticket_order': '№ 42-с от 01.09.2026',

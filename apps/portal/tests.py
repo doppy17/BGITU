@@ -1,8 +1,13 @@
+from datetime import date, datetime, time as dtime
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from apps.accounts.models import Role
+from apps.accounts.models import ProfileHistory, Role
+from apps.education.models import Group
+from apps.portal.views import profile_history_events
 
 
 class ThemeUITests(TestCase):
@@ -219,3 +224,142 @@ class NavCompositionTests(TestCase):
         self.assertNotIn('cab-nav__lbl">Пользователи</span>', content)
         for label in ('Обзор', 'Расписание', 'Стипендия', 'Курсы', 'Оценки', 'Роли', 'Профиль'):
             self.assertIn(f'class="cab-nav__lbl">{label}</span>', content)
+
+
+class ProfileHistoryBlockTests(TestCase):
+    """Блок 04: таблица перемещений с явными колонками и читаемыми полями."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.first_group = Group.objects.create(
+            code='ИСТ-101',
+            program='09.03.02 Информационные системы и технологии',
+            course=1,
+            institute='Инженерно-экономический институт',
+        )
+        cls.second_group = Group.objects.create(
+            code='ИСТ-201',
+            program='09.03.02 Информационные системы и технологии',
+            course=2,
+            institute='Инженерно-экономический институт',
+        )
+        cls.student_role = Role.objects.create(code='student', name='Студент', can_upload_works=True)
+        cls.guest_role = Role.objects.create(code='guest', name='Гость')
+
+        cls.user = get_user_model().objects.create_user('history-student', password='demo12345')
+        cls.profile = cls.user.profile
+        cls.profile.role = cls.student_role
+        cls.profile.group = cls.second_group
+        cls.profile.enrollment_year = 2025
+        cls.profile.ticket_issue_date = date(2025, 9, 1)
+        cls.profile.ticket_order = '№ 1240-с от 01.09.2025'
+        cls.profile.save()
+        # Назначение группы сигнал пишет как «поступление» с пустым «было»;
+        # для теста оставляем только настоящий перевод, иначе даты разъезжаются.
+        ProfileHistory.objects.filter(user=cls.user).delete()
+        record = ProfileHistory.objects.create(
+            user=cls.user,
+            kind=ProfileHistory.KIND_GROUP,
+            from_value='ИСТ-101',
+            to_value='ИСТ-201',
+            comment='Курс: 1 → 2',
+        )
+        moved_on = timezone.make_aware(datetime.combine(date(2026, 9, 1), dtime(hour=12)))
+        ProfileHistory.objects.filter(pk=record.pk).update(created_at=moved_on)
+
+    def test_student_sees_table_with_explicit_columns(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('portal:profile'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="profile-hist"')
+        for header in ('Дата', 'Событие', 'Курс', 'Откуда', 'Куда', 'Институт / направление', 'Основание'):
+            self.assertContains(response, f'>{header}<')
+        self.assertContains(response, '01.09.2025')
+        self.assertContains(response, '01.09.2026')
+        self.assertContains(response, 'Поступление')
+        self.assertContains(response, 'Перевод')
+        self.assertContains(response, '1 курс')
+        self.assertContains(response, '1 → 2 курс')
+        self.assertContains(response, 'ИСТ-101')
+        self.assertContains(response, 'ИСТ-201')
+        self.assertContains(response, 'Приказ № 1240-с от 01.09.2025')
+        self.assertContains(response, 'приказ не указан')
+
+    def test_enrollment_is_first_and_has_structured_fields(self):
+        events = profile_history_events(self.profile)
+
+        self.assertEqual([event['kind'] for event in events], ['enrollment', 'transfer'])
+        enrollment, transfer = events
+
+        self.assertEqual(enrollment['date_label'], '01.09.2025')
+        self.assertEqual(enrollment['course_label'], '1 курс')
+        self.assertEqual(enrollment['from_label'], '')
+        self.assertEqual(enrollment['to_label'], 'БГИТУ · ИСТ-101')
+        self.assertEqual(enrollment['institute'], 'Инженерно-экономический институт')
+        self.assertEqual(
+            enrollment['program'], '09.03.02 Информационные системы и технологии'
+        )
+        self.assertEqual(enrollment['reason'], 'Приказ № 1240-с от 01.09.2025')
+        self.assertFalse(enrollment['reason_missing'])
+
+        self.assertEqual(transfer['date_label'], '01.09.2026')
+        self.assertEqual(transfer['course_label'], '1 → 2 курс')
+        self.assertEqual(transfer['from_label'], 'БГИТУ · ИСТ-101')
+        self.assertEqual(transfer['to_label'], 'БГИТУ · ИСТ-201')
+        self.assertEqual(transfer['reason'], 'приказ не указан')
+        self.assertTrue(transfer['reason_missing'])
+
+    def test_transfer_reason_takes_order_from_comment_without_snapshot_lines(self):
+        ProfileHistory.objects.filter(user=self.user).delete()
+        ProfileHistory.objects.create(
+            user=self.user,
+            kind=ProfileHistory.KIND_GROUP,
+            from_value='ИСТ-101',
+            to_value='ИСТ-201',
+            comment='Институт: Инженерно-экономический институт\nПриказ № 77-с от 01.09.2026',
+        )
+
+        transfer = profile_history_events(self.profile)[-1]
+
+        self.assertEqual(transfer['reason'], 'Приказ № 77-с от 01.09.2026')
+
+    def test_expulsion_has_no_destination_and_shows_order(self):
+        ProfileHistory.objects.filter(user=self.user).delete()
+        ProfileHistory.objects.create(
+            user=self.user,
+            kind=ProfileHistory.KIND_GROUP,
+            from_value='ИСТ-201',
+            to_value='',
+            comment='Приказ № 90-с от 01.02.2027',
+        )
+
+        event = profile_history_events(self.profile)[-1]
+
+        self.assertEqual(event['kind'], 'expulsion')
+        self.assertEqual(event['label'], 'Отчисление')
+        self.assertEqual(event['from_label'], 'БГИТУ · ИСТ-201')
+        self.assertEqual(event['to_label'], '')
+        self.assertEqual(event['reason'], 'Приказ № 90-с от 01.02.2027')
+
+    def test_staff_without_moves_sees_empty_state(self):
+        staff = get_user_model().objects.create_user('history-staff', password='demo12345', is_staff=True)
+        staff.profile.role = Role.objects.create(code='developer', name='Разработчик', is_developer=True)
+        staff.profile.save()
+
+        self.client.force_login(staff)
+        response = self.client.get(reverse('portal:profile'))
+
+        self.assertContains(response, 'История перемещений появится после назначения группы')
+        self.assertNotContains(response, 'profile-hist-wrap')
+
+    def test_guest_has_no_history_block(self):
+        guest = get_user_model().objects.create_user('history-guest', password='demo12345')
+        guest.profile.role = self.guest_role
+        guest.profile.save()
+
+        self.client.force_login(guest)
+        response = self.client.get(reverse('portal:profile'))
+
+        self.assertNotContains(response, 'История перемещений')
+        self.assertNotContains(response, 'profile-hist')

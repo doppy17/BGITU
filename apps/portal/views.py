@@ -61,6 +61,18 @@ def study_overview(user):
 
 UNIVERSITY_SHORT = 'БГИТУ'
 
+# Подсказка в поле «Контакт»: пример под каждый тип — чтобы формат был
+# очевиден до отправки и серверная проверка не срабатывала внезапно.
+CONTACT_KIND_PLACEHOLDERS = {
+    Contact.KIND_PHONE: '+7 900 000-00-00',
+    Contact.KIND_EMAIL: 'name@example.ru',
+    Contact.KIND_TELEGRAM: '@nickname',
+    Contact.KIND_VK: 'vk.com/nickname или @nickname',
+    Contact.KIND_WHATSAPP: '+7 900 000-00-00 или wa.me/79990000000',
+    Contact.KIND_OTHER: 'ссылка или значение',
+}
+CONTACT_KIND_FALLBACK_PLACEHOLDER = 'ссылка или значение'
+
 
 def _group_meta(code, groups):
     """Институт, направление и курс группы по её коду — для истории."""
@@ -79,15 +91,67 @@ def _course_label(value):
     return f'{value} курс' if value else '—'
 
 
+def _place_label(code):
+    """«БГИТУ · ИСТ-101» — вуз и группа для колонок «Откуда»/«Куда»."""
+    return f'{UNIVERSITY_SHORT} · {code}' if code else ''
+
+
+def _course_change_label(before, after):
+    """Курс события: «1 курс», «1 → 2 курс» или «—».
+
+    Для перевода важно показать переход, а не только новый курс: по нему
+    видно, что студент поднялся на следующий курс, а не остался на месте.
+    """
+    if before and after and before != after:
+        return f'{before} → {after} курс'
+    return _course_label(after or before)
+
+
+def _change_label(before, after):
+    """«было → стало», если значения различаются; иначе одно значение."""
+    before, after = before or '', after or ''
+    if before and after and before != after:
+        return f'{before} → {after}'
+    return after or before
+
+
+# Снимок атрибутов группы, который сигнал складывает в comment. Это не
+# основание приказа, поэтому в колонке «Основание» такие строки не нужны.
+_HISTORY_SNAPSHOT_PREFIXES = ('Институт:', 'Направление:', 'Курс:')
+
+
+def _history_reason(record):
+    """Основание из комментария записи, без служебных строк-снимков."""
+    lines = [
+        line.strip()
+        for line in (record.comment or '').splitlines()
+        if line.strip() and not line.strip().startswith(_HISTORY_SNAPSHOT_PREFIXES)
+    ]
+    return ' '.join(lines)
+
+
+def _order_label(order):
+    """Приказ о зачислении в читаемом виде: «Приказ № 1240-с от 01.09.2025»."""
+    order = (order or '').strip()
+    if not order:
+        return ''
+    if order.lower().startswith('приказ'):
+        return order
+    return f'Приказ {order}'
+
+
 def profile_history_events(profile):
     """Хронология перемещений: сначала поступление, затем переводы.
 
     Запись о зачислении, которую сигнал создаёт при первом назначении группы,
     хранит пустое «было» и дату создания, а не дату приказа. Поэтому событие
     поступления собирается из данных профиля (год поступления, дата билета,
-    первая известная группа), а из истории берутся только переводы. Для
-    перевода показываются вуз и группа до/после, для поступления — группа,
-    институт, направление и курс.
+    первая известная группа), а из истории берутся только переводы.
+
+    Каждое событие отдаётся и «плоскими» ключами для старой разметки, и
+    структурой для таблицы: ``course_label`` («1 курс», «1 → 2 курс»),
+    ``from_label``/``to_label`` («БГИТУ · ИСТ-101»), ``institute``,
+    ``program`` и ``reason`` (приказ либо «приказ не указан»).
     """
     user = profile.user
     records = list(ProfileHistory.objects.filter(user=user).order_by('created_at', 'pk'))
@@ -132,6 +196,9 @@ def profile_history_events(profile):
             notes.append(f"Направление: {meta['program']}")
         if meta.get('course'):
             notes.append(_course_label(meta['course']))
+        institute = meta.get('institute') or profile.institute
+        program = meta.get('program') or profile.direction_display
+        reason = _order_label(profile.ticket_order)
         events.append({
             'kind': 'enrollment',
             'label': 'Поступление',
@@ -143,6 +210,13 @@ def profile_history_events(profile):
             'from_value': '',
             'to_value': first_group,
             'notes': notes,
+            'course_label': _course_label(meta.get('course')),
+            'from_label': '',
+            'to_label': _place_label(first_group),
+            'institute': institute,
+            'program': program,
+            'reason': reason or 'приказ не указан',
+            'reason_missing': not reason,
         })
 
     for record in records:
@@ -170,6 +244,7 @@ def profile_history_events(profile):
                 )
             if not notes and record.comment:
                 notes = [line.strip() for line in record.comment.splitlines() if line.strip()]
+            reason = _history_reason(record)
             moved_at = timezone.localtime(record.created_at)
             events.append({
                 'kind': 'transfer' if record.to_value else 'expulsion',
@@ -182,10 +257,27 @@ def profile_history_events(profile):
                 'from_value': record.from_value,
                 'to_value': record.to_value,
                 'notes': notes,
+                'course_label': _course_change_label(before.get('course'), after.get('course')),
+                'from_label': _place_label(record.from_value),
+                'to_label': _place_label(record.to_value),
+                'institute': _change_label(before.get('institute'), after.get('institute')),
+                'program': _change_label(before.get('program'), after.get('program')),
+                'reason': reason or 'приказ не указан',
+                'reason_missing': not reason,
             })
         else:
             # Ручные записи об институте/направлении/курсе — как есть.
             changed_at = timezone.localtime(record.created_at)
+            reason = _history_reason(record)
+            course_label = '—'
+            institute = ''
+            program = ''
+            if record.kind == ProfileHistory.KIND_COURSE:
+                course_label = _course_change_label(record.from_value, record.to_value)
+            elif record.kind == ProfileHistory.KIND_INSTITUTE:
+                institute = _change_label(record.from_value, record.to_value)
+            elif record.kind == ProfileHistory.KIND_PROGRAM:
+                program = _change_label(record.from_value, record.to_value)
             events.append({
                 'kind': record.kind,
                 'label': record.get_kind_display().capitalize(),
@@ -197,6 +289,13 @@ def profile_history_events(profile):
                 'from_value': record.from_value,
                 'to_value': record.to_value,
                 'notes': [line.strip() for line in record.comment.splitlines() if line.strip()],
+                'course_label': course_label,
+                'from_label': record.from_value,
+                'to_label': record.to_value,
+                'institute': institute,
+                'program': program,
+                'reason': reason or 'приказ не указан',
+                'reason_missing': not reason,
             })
 
     return events
@@ -283,18 +382,38 @@ def profile_view(request):
             and contact.value.strip().lower() == (user.email or '').strip().lower()
         )
     ]
+    for contact in contacts:
+        contact.placeholder = CONTACT_KIND_PLACEHOLDERS.get(
+            contact.kind, CONTACT_KIND_FALLBACK_PLACEHOLDER
+        )
+    contact_kinds = [
+        {
+            'value': value,
+            'label': label,
+            'placeholder': CONTACT_KIND_PLACEHOLDERS.get(
+                value, CONTACT_KIND_FALLBACK_PLACEHOLDER
+            ),
+        }
+        for value, label in Contact.KIND_CHOICES
+    ]
     has_phone_contact = any(contact.kind == Contact.KIND_PHONE for contact in contacts)
-    show_group = bool(profile.group_id) or getattr(get_role(user), 'code', '') == 'student'
+    roles = profile.all_roles
+    role_codes = {role.code for role in roles if role is not None}
+    # Гость — только роль guest, без student/monitor: студенческие блоки скрыты.
+    is_guest = profile.is_guest_only
+    show_group = bool(profile.group_id) or 'student' in role_codes
 
     return render(request, 'portal/profile.html', {
         'profile': profile,
         'role': get_role(user),
+        'roles': roles,
+        'is_guest': is_guest,
         'performance': performance_by_semester(user),
         'total_average': total_average(user),
         'history_events': profile_history_events(profile),
         'study': study_overview(user),
         'contacts': contacts,
-        'contact_kinds': Contact.KIND_CHOICES,
+        'contact_kinds': contact_kinds,
         'show_group': show_group,
         'university_short': UNIVERSITY_SHORT,
         'legacy_phone': '' if has_phone_contact else profile.phone,

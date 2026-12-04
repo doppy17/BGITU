@@ -400,6 +400,96 @@
   overflow-wrap: anywhere;
 }
 
+/* Правка билета: строка «Изменить» внизу карточки и форма внутри неё.
+   Форма скрыта до раскрытия — вид билета остаётся прежним. */
+.profile-ticket__edit {
+  margin-top: 2px;
+  padding-top: 10px;
+}
+.profile-ticket .profile-ticket__edit-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 8px;
+  margin: 0 -8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  color: var(--accent-text);
+  font: 600 0.8125rem/1.35 var(--font-text);
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+  list-style: none;
+  transition: color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.profile-ticket .profile-ticket__edit-summary::-webkit-details-marker { display: none; }
+.profile-ticket .profile-ticket__edit-summary::marker { content: ""; }
+.profile-ticket .profile-ticket__edit-summary:hover {
+  border-color: var(--line);
+  background: var(--accent-soft);
+  color: var(--accent-text-hover);
+}
+.profile-ticket .profile-ticket__edit-summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.profile-ticket__edit-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--line-strong));
+  border-radius: 50%;
+  background: var(--accent-soft);
+}
+.profile-ticket__edit-label { min-width: 0; }
+.profile-ticket__edit-meta {
+  color: var(--text-faint);
+  font-size: 0.625rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+.profile-ticket__edit-chev {
+  margin-left: auto;
+  color: var(--text-faint);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.profile-ticket__edit[open] .profile-ticket__edit-chev { transform: rotate(180deg); }
+.profile-ticket__form {
+  margin-top: 12px;
+  padding: clamp(14px, 1.7vw, 18px);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+  animation: profile-reveal var(--dur) var(--ease) both;
+}
+.profile-ticket .contact-ticket__grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+.profile-ticket .contact-ticket__wide { grid-column: 1 / -1; }
+.profile-ticket__form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.profile-ticket__form-actions .btn { min-height: 40px; }
+.profile-ticket__form-actions .contact-form__hint {
+  margin-left: auto;
+  max-width: 48ch;
+  font-size: 0.625rem;
+  line-height: 1.4;
+  text-align: right;
+}
+
 /* ---------- 01 · Контакты и группа: строки с правкой на месте ---------- */
 .profile-contact-list {
   display: grid;
@@ -452,29 +542,69 @@
   line-height: 1.35;
 }
 .profile-contact__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   color: var(--text-faint);
   font-size: 0.75rem;
   line-height: 1.35;
   white-space: nowrap;
   transition: color var(--dur-fast) var(--ease);
 }
+/* Шеврон: в свёрнутой строке смотрит вниз, в раскрытой — вверх. */
+.profile-contact__toggle::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.profile-contact__toggle-label--close { display: none; }
+.profile-contact[open] .profile-contact__toggle-label--edit { display: none; }
+.profile-contact[open] .profile-contact__toggle-label--close { display: inline; }
+.profile-contact[open] .profile-contact__toggle::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
 .profile-contact__row:hover .profile-contact__toggle,
 .profile-contact[open] .profile-contact__toggle { color: var(--accent-text); }
+.profile-contact__row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 
+/* Раскрытый редактор — отдельная карточка внутри строки: фон, рамка,
+   ровные отступы. Появление — короткий подъём, чтобы раскрытие читалось. */
 .profile-contact__editor {
-  padding: 2px 0 16px;
+  margin: 0 2px 14px;
+  padding: clamp(14px, 1.7vw, 18px);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-s);
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--brand-ink) 3%, transparent), transparent 62%),
+    color-mix(in oklab, var(--bg-panel) 74%, var(--bg-raised));
+  box-shadow: 0 10px 26px -22px color-mix(in oklab, var(--brand-base) 85%, transparent);
+  animation: profile-reveal var(--dur) var(--ease) both;
 }
 .profile-contact__form { margin: 0; }
 .profile-contact__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 16px;
-  align-items: end;
+  gap: 12px 16px;
+  align-items: start;
+}
+.profile-contact__grid--single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 480px;
 }
 .profile-contact__grid .input { width: 100%; min-width: 0; }
 .profile-field {
   display: grid;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 .profile-field--wide { grid-column: 1 / -1; }
@@ -486,33 +616,65 @@
 .profile-field__check {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
+  align-self: end;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
   color: var(--text-muted);
   font-size: 0.8125rem;
   line-height: 1.35;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
 }
+.profile-field__check:hover {
+  border-color: var(--line);
+  background: color-mix(in oklab, var(--brand-ink) 4%, transparent);
+  color: var(--text);
+}
+.profile-field__check:focus-within {
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--line));
+  background: var(--accent-soft);
+}
+.profile-field__check .checkbox:checked + span { color: var(--text); }
 .profile-contact__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  padding-top: 10px;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
 }
+.profile-contact__actions .btn { min-height: 40px; }
 .profile-contact__hint {
+  margin-left: auto;
   color: var(--text-faint);
   font-size: 0.625rem;
   line-height: 1.35;
+  text-align: right;
 }
 .profile-contact__danger {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 8px;
-  margin-top: 8px;
+  padding-top: 10px;
+  margin-top: 12px;
   border-top: 1px dashed var(--line);
 }
 .profile-contact__danger form { margin: 0; }
+.profile-contact__danger form:last-child .btn {
+  color: var(--warn);
+  border-color: color-mix(in oklab, var(--warn) 45%, var(--line-strong));
+}
+.profile-contact__danger form:last-child .btn:hover {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
 
 /* Кнопка «Добавить контакт» и форма под списком */
 .profile-contact-add {
@@ -520,27 +682,82 @@
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-m);
   background: var(--bg-panel);
+  /* Панель кастомного select выходит за пределы строки — не обрезаем её. */
+  overflow: visible;
+  transition: border-color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+.profile-contact-add:hover {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--line-strong));
+  box-shadow: 0 8px 26px -24px color-mix(in oklab, var(--brand-base) 90%, transparent);
+}
+.profile-contact-add[open] {
+  border-style: solid;
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--line-strong));
+  background: color-mix(in oklab, var(--bg-panel) 80%, var(--bg-raised));
 }
 .profile-contact-add__toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 8px 16px;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
   color: var(--accent-text);
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
   list-style: none;
+  border-radius: var(--radius-m);
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
 }
 .profile-contact-add__toggle::-webkit-details-marker { display: none; }
 .profile-contact-add__toggle::marker { content: ""; }
-.profile-contact-add[open] .profile-contact-add__toggle { padding-bottom: 4px; }
+.profile-contact-add__toggle:hover { background: var(--accent-soft); }
+.profile-contact-add__toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.profile-contact-add__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--line-strong));
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  transition: background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+.profile-contact-add__toggle:hover .profile-contact-add__icon {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 20%, transparent);
+}
+.profile-contact-add__plus { display: block; }
+.profile-contact-add__minus { display: none; }
+.profile-contact-add[open] .profile-contact-add__plus { display: none; }
+.profile-contact-add[open] .profile-contact-add__minus { display: block; }
+.profile-contact-add__label { min-width: 0; }
+.profile-contact-add__meta {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 0.625rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.profile-contact-add[open] .profile-contact-add__toggle { padding-bottom: 6px; }
 .profile-contact-add__form {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   padding: 4px 16px 16px;
+  animation: profile-reveal var(--dur) var(--ease) both;
 }
+.profile-contact-add__form .profile-contact__actions { margin-top: 2px; }
 
 /* ---------- Карточки данных (страница «Доп. контакты») ---------- */
 .profile-facts {
@@ -739,119 +956,194 @@
   letter-spacing: 0.02em;
 }
 
-/* ---------- История перемещений ---------- */
-.profile-tl {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* ---------- История перемещений: таблица, на узком — карточки ---------- */
+.profile-hist-wrap {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
-.profile-tl__item {
-  position: relative;
-  display: grid;
-  grid-template-columns: 6.5em minmax(0, 1fr);
-  gap: 2px 16px;
-  padding: 0 0 22px 22px;
+.profile-hist {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
-/* Вертикаль таймлайна + точка-кольцо с центром: чертёжная выноска */
-.profile-tl__item::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 5px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 1px solid var(--accent);
-  background: radial-gradient(circle, var(--accent) 0 2px, transparent 2.5px), var(--bg-raised);
+.profile-hist thead th {
+  padding: 0 12px 9px 0;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--text-faint);
+  font: 500 0.625rem/1.3 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
 }
-.profile-tl__item::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 18px;
-  bottom: 0;
-  width: 1px;
-  background: var(--line-strong);
+.profile-hist thead th:last-child { padding-right: 2px; }
+.profile-hist__th-date { width: 6.2em; }
+.profile-hist__th-event { width: 8.6em; }
+.profile-hist__th-course { width: 7.4em; }
+.profile-hist__th-study { width: 31%; }
+.profile-hist__th-reason { width: 22%; }
+.profile-hist tbody td {
+  min-width: 0;
+  padding: 14px 12px 14px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
 }
-.profile-tl__item:last-child { padding-bottom: 0; }
-.profile-tl__item:last-child::after { display: none; }
-.profile-tl__date {
-  padding-top: 2px;
-  font-size: 0.6875rem;
+.profile-hist tbody td:last-child { padding-right: 2px; }
+.profile-hist tbody tr:last-child td {
+  padding-bottom: 2px;
+  border-bottom: 0;
+}
+.profile-hist__value {
+  display: block;
+  min-width: 0;
+}
+.profile-hist__date {
+  color: var(--text-muted);
+  font: 500 0.6875rem/1.45 var(--font-mono);
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
-.profile-tl__body { min-width: 0; }
-.profile-tl__kind {
-  color: var(--accent-text);
-  font-size: 0.625rem;
-  letter-spacing: 0.08em;
+.profile-hist__course {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.profile-tl__change {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-  margin-top: 3px;
-  font-size: 0.9375rem;
-  line-height: 1.45;
-}
-.profile-tl__from {
-  color: var(--text-faint);
-  overflow-wrap: anywhere;
-}
-.profile-tl__place {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  min-width: 0;
-}
-.profile-tl__org {
+.profile-hist__org {
+  display: block;
   color: var(--text-faint);
   font: 500 0.625rem/1.35 var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.profile-tl__group {
-  font: 600 0.9375rem/1.35 var(--font-mono);
+.profile-hist__group {
+  display: block;
+  font: 600 0.8125rem/1.35 var(--font-mono);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.profile-tl__place--to .profile-tl__group { color: var(--accent-text); }
-.profile-tl__arrow::before {
-  content: "\2192";
+.profile-hist__place--to .profile-hist__group { color: var(--accent-text); }
+.profile-hist__institute { display: block; overflow-wrap: anywhere; }
+.profile-hist__program {
+  display: block;
+  margin-top: 2px;
   color: var(--text-faint);
-}
-.profile-tl__to {
-  font-weight: 600;
+  font-size: 0.75rem;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.profile-tl__notes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px 0;
-  margin: 7px 0 0;
-  padding: 0;
-  list-style: none;
-  color: var(--text-faint);
+.profile-hist__reason {
+  color: var(--text-muted);
   font-size: 0.75rem;
   line-height: 1.5;
 }
-.profile-tl__notes li { overflow-wrap: anywhere; }
-.profile-tl__notes li + li::before {
-  content: "·";
-  margin: 0 8px;
-  color: var(--line-strong);
-}
-.profile-tl__item--enrollment .profile-tl__kind { color: var(--accent-text); }
-.profile-tl__note {
-  margin-top: 5px;
+.profile-hist__reason .profile-hist__value { overflow-wrap: anywhere; }
+.profile-hist__reason.is-missing {
   color: var(--text-faint);
-  font-size: 0.75rem;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+  font-style: italic;
+}
+.profile-hist__dash { color: var(--text-faint); }
+.profile-hist__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font: 500 0.625rem/1.35 var(--font-mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.profile-hist__badge::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.profile-hist__badge--enrollment { color: var(--accent-text); }
+.profile-hist__badge--enrollment::before { background: var(--accent); }
+.profile-hist__badge--transfer::before { background: var(--text-muted); }
+.profile-hist__badge--expulsion { color: var(--warn); }
+.profile-hist__badge--expulsion::before { background: var(--warn); }
+
+/* Глобальное правило .cab-main сбрасывает nowrap у ячеек таблиц; здесь
+   дата и курс должны оставаться цельной строкой, иначе «01.09.2025»
+   и «1 → 2 курс» ломаются посередине. */
+.cab-main table.profile-hist thead th,
+.cab-main table.profile-hist td.profile-hist__date,
+.cab-main table.profile-hist td.profile-hist__course,
+.cab-main table.profile-hist .profile-hist__group {
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+}
+
+/* Узкий экран: каждая запись — карточка с подписями полей.
+   Шапка таблицы скрыта визуально, но остаётся для скринридера. */
+@media (max-width: 1199px) {
+  .profile-hist-wrap { overflow: visible; }
+  .profile-hist thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .profile-hist,
+  .profile-hist tbody,
+  .profile-hist tr,
+  .profile-hist td { display: block; }
+  .profile-hist tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding: 14px 16px 13px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--bg-raised);
+  }
+  .profile-hist tbody tr + tr { margin-top: 10px; }
+  .profile-hist tbody td { padding: 0; border: 0; }
+  .profile-hist__date {
+    grid-area: 1 / 1;
+    align-self: center;
+  }
+  .profile-hist__event {
+    grid-area: 1 / 2;
+    align-self: center;
+    justify-self: end;
+  }
+  .profile-hist tbody td:nth-child(n + 3) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(6.4em, 7.4em) minmax(0, 1fr);
+    gap: 3px 12px;
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px dashed var(--line);
+  }
+  .profile-hist tbody td:nth-child(n + 3)::before {
+    content: attr(data-label);
+    color: var(--text-faint);
+    font: 500 0.625rem/1.55 var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .profile-hist__badge { white-space: normal; text-align: right; }
+}
+
+@media (max-width: 400px) {
+  .profile-hist tbody tr { padding: 13px 13px 12px; }
+  .profile-hist tbody td:nth-child(n + 3) {
+    grid-template-columns: 5.6em minmax(0, 1fr);
+    gap: 3px 10px;
+  }
 }
 
 /* ---------- Пустые состояния ---------- */
@@ -968,7 +1260,21 @@
   .profile-contact__toggle { grid-column: 2; grid-row: 1; }
   .profile-contact__value { grid-column: 1 / -1; }
   .profile-contact__grid { grid-template-columns: minmax(0, 1fr); }
+  .profile-contact__grid--single { max-width: none; }
   .profile-field--wide { grid-column: auto; }
+  .profile-contact__editor { padding: 12px; margin-bottom: 12px; }
+  .profile-contact__hint {
+    flex-basis: 100%;
+    margin-left: 0;
+    text-align: left;
+  }
+  .profile-contact-add__meta { display: none; }
+  .profile-ticket .contact-ticket__grid { grid-template-columns: minmax(0, 1fr); }
+  .profile-ticket__form-actions .contact-form__hint {
+    flex-basis: 100%;
+    margin-left: 0;
+    text-align: left;
+  }
 
   .profile-semester__avg { margin-left: 0; }
   .profile-tl__item {
@@ -1064,7 +1370,23 @@
   .profile-study__verdict { text-align: left; }
 }
 
+@keyframes profile-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .profile-ticket__chev,
-  .profile-ticket__caption { transition: none; }
+  .profile-ticket__caption,
+  .profile-ticket__edit-chev,
+  .profile-contact__toggle::after { transition: none; }
+  .profile-contact__editor,
+  .profile-contact-add__form,
+  .profile-ticket__form { animation: none; }
 }

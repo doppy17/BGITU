@@ -20,12 +20,20 @@ from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_POST
 
 from apps.education.models import Group
 
-from .forms import ContactForm, ProfileEditForm, ProfileFactsForm, TicketForm
+from .forms import (
+    ContactForm,
+    GuestProfileForm,
+    ProfileEditForm,
+    ProfileFactsForm,
+    RolesForm,
+    TicketForm,
+)
 from .models import Contact, Profile, Role, RoleRequest
+from .performance import performance_by_semester, total_average
 from .permissions import get_role, role_can, role_required
 
 def username_from_email(email):
@@ -233,6 +241,7 @@ def role_request_review(request, request_id, action):
         profile, _ = Profile.objects.get_or_create(user=role_request.user)
         profile.role = role_request.role
         profile.save(update_fields=['role'])
+        profile.roles.set([role_request.role])
         messages.success(request, f'Роль «{role_request.role.name}» выдана пользователю {role_request.user}.')
     else:
         messages.info(request, 'Заявка отклонена.')
@@ -362,6 +371,8 @@ def manage_students(request):
     today = timezone.localdate()
     profiles = (
         Profile.objects.select_related('user', 'role', 'group')
+        # Все роли строки таблицы — одним запросом, без N+1 на каждый профиль.
+        .prefetch_related('roles')
         .annotate(
             age=_age_expression(today),
             course_number=Coalesce('course_override', 'group__course', output_field=IntegerField()),
@@ -387,7 +398,13 @@ def manage_students(request):
                 | Q(phone__icontains=token)
             )
     if role_ids:
-        profiles = profiles.filter(role_id__in=role_ids)
+        # Роль ищем и в основной ``role``, и в дополнительных ``roles``:
+        # пользователь с вторичной ролью должен находиться по ней. M2M-джойн
+        # размножает строки профиля — ``distinct()`` оставляет по одной,
+        # иначе счётчик и таблица разойдутся.
+        profiles = profiles.filter(
+            Q(roles__in=role_ids) | Q(role_id__in=role_ids)
+        ).distinct()
     if group_ids:
         profiles = profiles.filter(group_id__in=group_ids)
     if course_ids:
@@ -460,33 +477,223 @@ def manage_students(request):
     })
 
 
+def user_history_events(profile):
+    """История перемещений пользователя — та же логика, что в своём профиле.
+
+    Импорт внутри функции: ``apps.portal.views`` сам импортирует формы и
+    модели аккаунтов, поэтому модульный импорт замкнул бы цепочку при
+    ранней загрузке URL.
+    """
+    from apps.portal.views import profile_history_events
+
+    return profile_history_events(profile)
+
+
 @login_required
 @role_required('can_manage_users')
-@require_GET
 def user_profile(request, user_id):
-    """Профиль любого пользователя — только чтение, без форм изменения.
+    """Профиль любого пользователя: весь профиль и правка на месте.
 
-    Доступен лишь тем, кто управляет пользователями. Вьюха принимает только
-    GET: POST не может изменить чужие данные, для правок остаётся отдельная
-    страница управления (``manage_student_update``).
+    Доступен только тем, кто управляет пользователями (``can_manage_users``),
+    поэтому студент получает 403 и на GET, и на POST. Страница повторяет
+    свой профиль: ФИО, фото, группа и курс, роли, контакты, билет,
+    успеваемость и история перемещений.
+
+    POST приходит на тот же URL с полем ``action``:
+
+    * ``profile-save`` — ФИО, почта, телефон, фото и учебные данные;
+    * ``ticket-save`` — поля студенческого билета;
+    * ``contact-add`` / ``contact-save`` / ``contact-delete`` /
+      ``contact-primary`` — контакты именно этого пользователя;
+    * ``roles-save`` — несколько ролей, первая отмеченная становится основной.
+
+    Логин и пароль не меняются ни одним действием. У гостя (роль ``guest``
+    без student/monitor) студенческие поля и блоки скрыты и не сохраняются.
     """
     profile = get_object_or_404(
-        Profile.objects.select_related('user', 'role', 'group').prefetch_related('user__contacts'),
+        Profile.objects.select_related('user', 'role', 'group').prefetch_related(
+            'roles', 'user__contacts'
+        ),
         user_id=user_id,
     )
+    target = profile.user
+    roles = profile.all_roles
+    is_guest = profile.is_guest_only
+    can_assign_developer = role_can(request.user, 'is_developer')
+
+    def back_to_profile():
+        """После любого действия — обратно на этот же профиль."""
+        return redirect('accounts:user_profile', user_id=target.id)
+
+    if request.method == 'POST':
+        action = (request.POST.get('action') or '').strip()
+
+        if action == 'profile-save':
+            form_class = GuestProfileForm if is_guest else ProfileEditForm
+            form = form_class(request.POST, request.FILES, instance=profile, user=target)
+            if form.is_valid():
+                with transaction.atomic():
+                    form.save_user()
+                    form.save()
+                messages.success(request, 'Данные пользователя обновлены.')
+            else:
+                for error in form_error_messages(form):
+                    messages.error(request, error)
+            return back_to_profile()
+
+        if action == 'ticket-save':
+            if is_guest:
+                messages.error(request, 'У гостя нет студенческого билета.')
+                return back_to_profile()
+            form = TicketForm(request.POST, instance=profile)
+            if form.is_valid():
+                form.save()
+                messages.success(request, 'Данные студенческого билета сохранены.')
+            else:
+                for error in form_error_messages(form):
+                    messages.error(request, error)
+            return back_to_profile()
+
+        if action == 'contact-add':
+            form = ContactForm(request.POST)
+            if form.is_valid():
+                with transaction.atomic():
+                    if form.cleaned_data.get('is_primary'):
+                        Contact.objects.filter(user=target, is_primary=True).update(is_primary=False)
+                    last_order = Contact.objects.filter(user=target).aggregate(
+                        last=Max('order')
+                    )['last'] or 0
+                    contact = form.save(commit=False)
+                    contact.user = target
+                    contact.order = last_order + 1
+                    contact.save()
+                messages.success(
+                    request, f'Контакт «{contact.get_kind_display()}» добавлен.'
+                )
+            else:
+                for error in form_error_messages(form):
+                    messages.error(request, error)
+            return back_to_profile()
+
+        if action in ('contact-save', 'contact-delete', 'contact-primary'):
+            # Чужие контакты не находим: queryset ограничен этим пользователем.
+            contact = get_object_or_404(
+                Contact, pk=request.POST.get('contact_id') or 0, user=target
+            )
+            if action == 'contact-delete':
+                label = contact.get_kind_display()
+                contact.delete()
+                messages.success(request, f'Контакт «{label}» удалён.')
+                return back_to_profile()
+
+            if action == 'contact-primary':
+                with transaction.atomic():
+                    Contact.objects.filter(user=target, is_primary=True).exclude(
+                        pk=contact.pk
+                    ).update(is_primary=False)
+                    if not contact.is_primary:
+                        contact.is_primary = True
+                        contact.save(update_fields=['is_primary'])
+                messages.success(
+                    request, f'Контакт «{contact.get_kind_display()}» теперь основной.'
+                )
+                return back_to_profile()
+
+            form = ContactForm(request.POST, instance=contact)
+            if form.is_valid():
+                with transaction.atomic():
+                    if form.cleaned_data.get('is_primary'):
+                        Contact.objects.filter(user=target, is_primary=True).exclude(
+                            pk=contact.pk
+                        ).update(is_primary=False)
+                    form.save()
+                messages.success(
+                    request, f'Контакт «{contact.get_kind_display()}» обновлён.'
+                )
+            else:
+                for error in form_error_messages(form):
+                    messages.error(request, error)
+            return back_to_profile()
+
+        if action == 'roles-save':
+            posted_ids = set()
+            for raw in request.POST.getlist('roles'):
+                try:
+                    posted_ids.add(int(raw))
+                except (TypeError, ValueError):
+                    continue
+            developer_ids = set(
+                Role.objects.filter(is_developer=True).values_list('id', flat=True)
+            )
+            if not can_assign_developer and posted_ids & developer_ids:
+                messages.error(request, 'Роль разработчика может назначать только разработчик.')
+                return back_to_profile()
+
+            form = RolesForm(request.POST, can_assign_developer=can_assign_developer)
+            if form.is_valid():
+                selected = list(form.cleaned_data['roles'])
+                if not can_assign_developer:
+                    # Роль разработчика, которая уже есть, не снимаем: без неё
+                    # администратор мог бы лишить разработчика доступа.
+                    known = {role.pk for role in selected}
+                    selected.extend(
+                        role for role in roles
+                        if role.is_developer and role.pk not in known
+                    )
+                primary = profile.role if (
+                    profile.role_id and profile.role and profile.role.is_developer
+                    and not can_assign_developer
+                ) else (selected[0] if selected else None)
+                if primary is not None and primary in selected:
+                    selected = [primary] + [
+                        role for role in selected if role.pk != primary.pk
+                    ]
+                with transaction.atomic():
+                    profile.role = primary
+                    profile.save(update_fields=['role'])
+                    profile.roles.set(selected)
+                messages.success(
+                    request,
+                    'Роли обновлены: ' + ', '.join(role.name for role in selected) + '.',
+                )
+            else:
+                for error in form_error_messages(form):
+                    messages.error(request, error)
+            return back_to_profile()
+
+        messages.error(request, 'Неизвестное действие.')
+        return back_to_profile()
+
     birth_date = profile.birth_date
     age = None
     if birth_date:
         today = timezone.localdate()
         age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
+
+    form_class = GuestProfileForm if is_guest else ProfileEditForm
+    roles_form = RolesForm(can_assign_developer=can_assign_developer)
     return render(request, 'accounts/user_profile.html', {
         'profile': profile,
         'p': profile,
-        'person': profile.user,
-        'contacts': profile.user.contacts.all(),
+        'person': target,
+        'contacts': list(target.contacts.all()),
         'age': age,
         'birth_date': birth_date,
         'ticket_number': profile.ticket_number_or_record,
+        'is_guest': is_guest,
+        'roles': roles,
+        'form': form_class(instance=profile, user=target),
+        'ticket_form': TicketForm(instance=profile),
+        'contact_form': ContactForm(),
+        'roles_form': roles_form,
+        'role_options': roles_form.fields['roles'].queryset,
+        'locked_roles': [
+            role for role in roles if role.is_developer and not can_assign_developer
+        ],
+        'can_assign_developer': can_assign_developer,
+        'performance': [] if is_guest else performance_by_semester(target),
+        'total_average': None if is_guest else total_average(target),
+        'history_events': [] if is_guest else user_history_events(profile),
     })
 
 
@@ -511,6 +718,7 @@ def manage_student_update(request, user_id):
     profile.group = group
     profile.record_book = record_book
     profile.save(update_fields=['role', 'group', 'record_book'])
+    profile.roles.set([role])
     messages.success(request, f'Профиль {profile.display_name} обновлён.')
     return redirect('accounts:students')
 
