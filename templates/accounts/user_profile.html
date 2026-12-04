@@ -1,0 +1,164 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{{ profile.display_name }} · профиль{% endblock %}
+
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/users.css' %}">{% endblock %}
+
+{% block content %}
+<div class="view view--users">
+
+<header class="page-head">
+  <p class="mono dim"><a href="{% url 'accounts:students' %}">пользователи</a> · профиль</p>
+  <h1>{{ profile.display_name }}</h1>
+  <p>Данные учётной записи доступны только для просмотра.</p>
+</header>
+
+<section class="panel uprofile-hero" aria-labelledby="uprofileName">
+  <div class="uprofile-avatar">
+    {% if profile.photo %}
+    <img class="uprofile-avatar__img" src="{{ profile.photo.url }}" alt="Фото пользователя">
+    {% else %}
+    <span class="uprofile-avatar__initials" aria-hidden="true">{{ person.last_name|slice:':1' }}{{ person.first_name|slice:':1' }}</span>
+    {% endif %}
+  </div>
+  <div class="uprofile-hero__main">
+    <h2 class="uprofile-hero__name" id="uprofileName">{{ profile.display_name }}</h2>
+    <p class="uprofile-hero__meta mono">
+      @{{ person.username }}
+      {% if profile.role %}<span class="badge badge--accent">{{ profile.role.name }}</span>{% else %}<span class="badge">роль не назначена</span>{% endif %}
+    </p>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="uprofileFactsTitle">
+  <div class="panel__head">
+    <div class="panel__title">
+      <span class="panel__num mono">01</span>
+      <h2 id="uprofileFactsTitle">Данные пользователя</h2>
+    </div>
+    <span class="mono dim">только просмотр</span>
+  </div>
+
+  <dl class="uprofile-facts">
+    <div class="uprofile-facts__row">
+      <dt class="mono">ФИО</dt>
+      <dd>{{ profile.display_name }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Логин</dt>
+      <dd class="mono">{{ person.username }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Почта</dt>
+      <dd>{% if person.email %}<a href="mailto:{{ person.email }}">{{ person.email }}</a>{% else %}—{% endif %}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Телефон</dt>
+      <dd>{% if profile.phone %}<a href="tel:{{ profile.phone }}">{{ profile.phone }}</a>{% else %}—{% endif %}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Роль</dt>
+      <dd>{% if profile.role %}{{ profile.role.name }}{% else %}—{% endif %}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Группа</dt>
+      <dd class="mono">{{ profile.group.code|default:'—' }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Курс</dt>
+      <dd>{% if profile.course %}{{ profile.course }}{% else %}—{% endif %}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Институт</dt>
+      <dd>{{ profile.institute|default:'—' }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Направление</dt>
+      <dd>{{ profile.direction_display|default:'—' }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Дата рождения</dt>
+      <dd>{{ birth_date|date:'d.m.Y'|default:'—' }}{% if age %} <span class="dim">· {{ age }} лет</span>{% endif %}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Год поступления</dt>
+      <dd>{{ profile.enrollment_year|default:'—' }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Зачётная книжка</dt>
+      <dd class="mono">{{ profile.record_book|default:'—' }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Последний вход</dt>
+      <dd>{{ person.last_login|date:'d.m.Y H:i'|default:'—' }}</dd>
+    </div>
+  </dl>
+</section>
+
+<section class="panel" aria-labelledby="uprofileContactsTitle">
+  <div class="panel__head">
+    <div class="panel__title">
+      <span class="panel__num mono">02</span>
+      <h2 id="uprofileContactsTitle">Контакты</h2>
+    </div>
+    <span class="mono dim">{{ contacts|length }} записей</span>
+  </div>
+
+  {% if contacts %}
+  <ul class="uprofile-contacts">
+    {% for contact in contacts %}
+    <li class="uprofile-contacts__item">
+      <span class="uprofile-contacts__kind mono">{{ contact.get_kind_display }}</span>
+      <span class="uprofile-contacts__value">{{ contact.value }}</span>
+      {% if contact.is_primary %}<span class="badge badge--soft">основной</span>{% endif %}
+      {% if contact.label %}<span class="uprofile-contacts__label mono">{{ contact.label }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="uprofile-note mono">Дополнительных контактов нет{% if not person.email and not profile.phone %} — почта и телефон тоже не указаны{% endif %}.</p>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="uprofileTicketTitle">
+  <div class="panel__head">
+    <div class="panel__title">
+      <span class="panel__num mono">03</span>
+      <h2 id="uprofileTicketTitle">Студенческий билет</h2>
+    </div>
+    <span class="mono dim">№ {{ ticket_number|default:'—' }}</span>
+  </div>
+
+  <dl class="uprofile-facts uprofile-facts--ticket">
+    <div class="uprofile-facts__row">
+      <dt class="mono">Номер билета</dt>
+      <dd class="mono">{{ ticket_number|default:'—' }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Дата выдачи</dt>
+      <dd>{{ profile.ticket_issue_date|date:'d.m.Y'|default:'—' }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Уровень образования</dt>
+      <dd>{{ profile.ticket_level_label }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Форма обучения</dt>
+      <dd>{{ profile.ticket_form_label }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Годы обучения</dt>
+      <dd>{{ profile.study_years_label|default:'—' }}</dd>
+    </div>
+    <div class="uprofile-facts__row">
+      <dt class="mono">Приказ о зачислении</dt>
+      <dd>{{ profile.ticket_order|default:'—' }}</dd>
+    </div>
+  </dl>
+</section>
+
+<p class="uprofile-back"><a class="mono" href="{% url 'accounts:students' %}">← вернуться к списку пользователей</a></p>
+
+</div>
+{% endblock %}

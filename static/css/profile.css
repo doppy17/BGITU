@@ -58,15 +58,8 @@
 }
 
 .profile-hero__main { min-width: 0; }
-.profile-hero__num {
-  display: block;
-  color: var(--accent-text);
-  font-size: 0.625rem;
-  letter-spacing: 0.1em;
-  line-height: 1;
-}
 .profile-hero__name {
-  margin: 6px 0 0;
+  margin: 0;
   font: 800 clamp(1.5rem, 1.05rem + 1.9vw, 2.5rem)/1.04 var(--font-display);
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
@@ -499,7 +492,6 @@
   font-size: 0.8125rem;
   line-height: 1.35;
 }
-.profile-field__check input { width: 16px; height: 16px; accent-color: var(--accent); }
 .profile-contact__actions {
   display: flex;
   flex-wrap: wrap;
@@ -871,6 +863,13 @@
   border-radius: var(--radius-m);
   color: var(--text-muted);
 }
+.profile-empty__label {
+  color: var(--text-faint);
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.profile-empty--history { border-left: 2px solid var(--accent); }
 .profile-empty b {
   font: 600 1rem/1.4 var(--font-text);
   color: var(--text);

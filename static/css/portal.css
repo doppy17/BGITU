@@ -526,12 +526,6 @@ code { font-family: var(--font-mono); font-size: 0.8125rem; color: var(--text-mu
   font-size: 0.8125rem;
   cursor: pointer;
 }
-.profile-edit__clear input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--accent);
-}
 
 /* Нативный file-input: аккуратная рамка и перенос имени файла */
 .profile-edit__file {

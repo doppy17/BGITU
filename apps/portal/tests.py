@@ -86,7 +86,7 @@ class StubPagesTests(TestCase):
 
 
 class NavCompositionTests(TestCase):
-    """Состав левого навбара: 7 разделов, «Студенты» только с правом."""
+    """Состав левого навбара: 8 разделов, «Пользователи» только с правом."""
 
     def setUp(self):
         self.student_role = Role.objects.create(code='student', name='Студент', can_upload_works=True)
@@ -104,7 +104,7 @@ class NavCompositionTests(TestCase):
         self.client.force_login(self.dev)
         response = self.client.get(reverse('portal:dashboard'))
         content = response.content.decode()
-        for label in ('Обзор', 'Расписание', 'Стипендия', 'Курсы', 'Оценки', 'Роли', 'Профиль', 'Студенты'):
+        for label in ('Обзор', 'Расписание', 'Стипендия', 'Курсы', 'Оценки', 'Роли', 'Профиль', 'Пользователи'):
             self.assertContains(response, f'class="cab-nav__lbl">{label}</span>')
 
     def test_nav_items_are_buttons_with_toggle(self):
@@ -172,7 +172,7 @@ class NavCompositionTests(TestCase):
         """Оставшиеся разделы-заглушки, включая «Обзор», в режиме «в разработке»."""
         self.client.force_login(self.dev)
         for url in ('/cabinet/', '/cabinet/grades/', '/works/',
-                    '/roles/', '/cabinet/stipendia/', '/manage/students/'):
+                    '/roles/', '/cabinet/stipendia/'):
             response = self.client.get(url)
             self.assertEqual(response.status_code, 200, url)
             self.assertContains(response, 'Раздел в разработке')
@@ -212,10 +212,10 @@ class NavCompositionTests(TestCase):
         self.assertEqual(profile.status_code, 200)
         self.assertNotContains(profile, 'Раздел в разработке')
 
-    def test_student_does_not_see_students_link(self):
+    def test_student_does_not_see_users_link(self):
         self.client.force_login(self.student)
         response = self.client.get(reverse('portal:dashboard'))
         content = response.content.decode()
-        self.assertNotIn('>Студенты</a>', content)
+        self.assertNotIn('cab-nav__lbl">Пользователи</span>', content)
         for label in ('Обзор', 'Расписание', 'Стипендия', 'Курсы', 'Оценки', 'Роли', 'Профиль'):
             self.assertIn(f'class="cab-nav__lbl">{label}</span>', content)

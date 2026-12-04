@@ -168,7 +168,7 @@
             {% if not is_teacher and is_enrolled %}
             <form method="post" action="{% url 'education:submit_work' assignment.id %}" enctype="multipart/form-data" class="jrn-form">
               {% csrf_token %}
-              <input type="file" name="file" required>
+              <input class="file-input" type="file" name="file" required>
               <button class="btn btn--sm" type="submit">Сдать</button>
             </form>
             {% endif %}
@@ -245,7 +245,7 @@
     </div>
     <div class="field">
       <label class="field__label" for="m">Материал</label>
-      <input class="input" id="m" name="material" type="file">
+      <input class="input file-input" id="m" name="material" type="file">
     </div>
     <div class="field">
       <button class="btn btn--sm" type="submit" name="next" value="journal">Добавить</button>

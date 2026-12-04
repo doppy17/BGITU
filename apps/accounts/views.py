@@ -12,14 +12,15 @@ from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Max
+from django.db.models import Case, CharField, Count, ExpressionWrapper, F, IntegerField, Max, Q, Value, When
+from django.db.models.functions import Coalesce, ExtractYear, NullIf
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from apps.education.models import Group
 
@@ -274,22 +275,218 @@ def role_create(request):
     return render(request, 'accounts/role_form.html', {'is_developer': is_developer})
 
 
+# Варианты сортировки списка пользователей: ключ в GET → поля модели.
+USER_SORT_OPTIONS = (
+    ('name', 'ФИО'),
+    ('age', 'возраст'),
+    ('group', 'группа'),
+    ('course', 'курс'),
+    ('institute', 'институт'),
+    ('role', 'роль'),
+)
+USER_SORT_FIELDS = {
+    'name': ('user__last_name', 'user__first_name', 'user__username'),
+    'age': ('age',),
+    'group': ('group__code',),
+    'course': ('course_number',),
+    'institute': ('institute_name',),
+    'role': ('role__name',),
+}
+
+
+def _get_int_list(request, name):
+    """Целые значения множественного фильтра без дублей и мусора."""
+    values = []
+    for raw in request.GET.getlist(name):
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if value > 0 and value not in values:
+            values.append(value)
+    return values
+
+
+def _get_int(request, name, minimum=0, maximum=150):
+    """Необязательное целое из GET; вне диапазона — как будто не задано."""
+    raw = (request.GET.get(name) or '').strip()
+    if not raw:
+        return None
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if minimum <= value <= maximum else None
+
+
+def _age_expression(today):
+    """Возраст на сегодня из ``birth_date`` — считается в SQL, чтобы сортировать.
+
+    День рождения, который ещё не наступил, вычитает один год. Для профилей
+    без даты рождения выражение остаётся NULL.
+    """
+    birthday_passed = Case(
+        When(birth_date__month__gt=today.month, then=Value(1)),
+        When(birth_date__month=today.month, birth_date__day__gt=today.day, then=Value(1)),
+        default=Value(0),
+        output_field=IntegerField(),
+    )
+    return ExpressionWrapper(
+        Value(today.year) - ExtractYear('birth_date') - birthday_passed,
+        output_field=IntegerField(),
+    )
+
+
 @login_required
 @role_required('can_manage_users')
 def manage_students(request):
-    query = request.GET.get('q', '').strip()
-    profiles = Profile.objects.select_related('user', 'role', 'group').order_by('group__code', 'user__last_name')
+    """Все пользователи с множественными фильтрами и сортировкой.
+
+    Фильтры приходят повторяющимися GET-параметрами (``?role=1&role=2``) —
+    шаблон отправляет чекбоксы, а не одиночные select. Возраст считается из
+    ``Profile.birth_date`` аннотацией, поэтому по нему можно и фильтровать,
+    и сортировать без выгрузки всех строк в Python.
+    """
+    query = (request.GET.get('q') or '').strip()
+    role_ids = _get_int_list(request, 'role')
+    group_ids = _get_int_list(request, 'group')
+    course_ids = _get_int_list(request, 'course')
+    institute_names = [
+        value.strip()
+        for value in request.GET.getlist('institute')
+        if value.strip()
+    ]
+    age_min = _get_int(request, 'age_min')
+    age_max = _get_int(request, 'age_max')
+
+    today = timezone.localdate()
+    profiles = (
+        Profile.objects.select_related('user', 'role', 'group')
+        .annotate(
+            age=_age_expression(today),
+            course_number=Coalesce('course_override', 'group__course', output_field=IntegerField()),
+            institute_name=Coalesce(
+                NullIf('institute_override', Value('')),
+                'group__institute',
+                output_field=CharField(),
+            ),
+        )
+    )
+
     if query:
-        profiles = profiles.filter(user__username__icontains=query) | profiles.filter(
-            user__last_name__icontains=query
-        ) | profiles.filter(user__first_name__icontains=query)
-        profiles = profiles.distinct()
+        # Каждое слово ищем по всем полям и склеиваем через AND: «Борисов Борис»
+        # находится, хотя целиком ни в фамилии, ни в имени такой строки нет.
+        for token in query.split():
+            profiles = profiles.filter(
+                Q(user__last_name__icontains=token)
+                | Q(user__first_name__icontains=token)
+                | Q(user__username__icontains=token)
+                | Q(user__email__icontains=token)
+                | Q(record_book__icontains=token)
+                | Q(ticket_number__icontains=token)
+                | Q(phone__icontains=token)
+            )
+    if role_ids:
+        profiles = profiles.filter(role_id__in=role_ids)
+    if group_ids:
+        profiles = profiles.filter(group_id__in=group_ids)
+    if course_ids:
+        profiles = profiles.filter(
+            Q(course_override__in=course_ids)
+            | Q(course_override__isnull=True, group__course__in=course_ids)
+        )
+    if institute_names:
+        profiles = profiles.filter(
+            Q(institute_override__in=institute_names)
+            | Q(
+                Q(institute_override='') | Q(institute_override__isnull=True),
+                group__institute__in=institute_names,
+            )
+        )
+    if age_min is not None:
+        profiles = profiles.filter(age__gte=age_min)
+    if age_max is not None:
+        profiles = profiles.filter(age__lte=age_max)
+
+    total_count = Profile.objects.count()
+    filtered_count = profiles.count()
+
+    sort = request.GET.get('sort', 'name')
+    if sort not in USER_SORT_FIELDS:
+        sort = 'name'
+    direction = 'desc' if request.GET.get('dir') == 'desc' else 'asc'
+    ordering = [
+        F(field).desc(nulls_last=True) if direction == 'desc' else F(field).asc(nulls_last=True)
+        for field in USER_SORT_FIELDS[sort]
+    ]
+    profiles = profiles.order_by(*ordering)
+
+    # Справочники для фильтров: группы и институты могут быть не у всех,
+    # поэтому institute берём ещё и из ручных значений профилей.
+    institutes = set(
+        Group.objects.exclude(institute='').values_list('institute', flat=True)
+    )
+    institutes.update(
+        Profile.objects.exclude(institute_override='').values_list('institute_override', flat=True)
+    )
+
     return render(request, 'accounts/students.html', {
         'profiles': profiles,
-        'groups': Group.objects.all(),
-        'roles': Role.objects.all(),
+        'roles': Role.objects.order_by('name'),
+        'groups': Group.objects.order_by('code'),
+        'courses': sorted(set(Group.objects.values_list('course', flat=True))),
+        'institutes': sorted(institutes),
         'query': query,
+        'selected_role_ids': role_ids,
+        'selected_group_ids': group_ids,
+        'selected_course_ids': course_ids,
+        'selected_institutes': institute_names,
+        'age_min': age_min if age_min is not None else '',
+        'age_max': age_max if age_max is not None else '',
+        'sort': sort,
+        'dir': direction,
+        'sort_options': USER_SORT_OPTIONS,
+        'next_dir': {
+            key: 'desc' if sort == key and direction == 'asc' else 'asc'
+            for key in USER_SORT_FIELDS
+        },
+        'total_count': total_count,
+        'filtered_count': filtered_count,
+        'has_filters': bool(
+            query or role_ids or group_ids or course_ids or institute_names
+            or age_min is not None or age_max is not None
+        ),
         'is_developer': role_can(request.user, 'is_developer'),
+    })
+
+
+@login_required
+@role_required('can_manage_users')
+@require_GET
+def user_profile(request, user_id):
+    """Профиль любого пользователя — только чтение, без форм изменения.
+
+    Доступен лишь тем, кто управляет пользователями. Вьюха принимает только
+    GET: POST не может изменить чужие данные, для правок остаётся отдельная
+    страница управления (``manage_student_update``).
+    """
+    profile = get_object_or_404(
+        Profile.objects.select_related('user', 'role', 'group').prefetch_related('user__contacts'),
+        user_id=user_id,
+    )
+    birth_date = profile.birth_date
+    age = None
+    if birth_date:
+        today = timezone.localdate()
+        age = today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
+    return render(request, 'accounts/user_profile.html', {
+        'profile': profile,
+        'p': profile,
+        'person': profile.user,
+        'contacts': profile.user.contacts.all(),
+        'age': age,
+        'birth_date': birth_date,
+        'ticket_number': profile.ticket_number_or_record,
     })
 
 

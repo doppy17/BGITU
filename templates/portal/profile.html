@@ -8,7 +8,7 @@
 {% with p=profile|default:user.profile %}
 <div class="profile-page">
 
-  <!-- ============ 00 · Фото, ФИО и роль ============ -->
+  <!-- ============ Шапка профиля: фото, ФИО и роль ============ -->
   <section class="panel profile-hero" aria-labelledby="profileName">
     <div class="profile-avatar">
       {% if p.photo %}<img class="profile-avatar__img" src="{{ p.photo.url }}" alt="Фото профиля">
@@ -17,7 +17,6 @@
     </div>
 
     <div class="profile-hero__main">
-      <span class="profile-hero__num mono" aria-hidden="true">00</span>
       <h1 class="profile-hero__name" id="profileName">{{ p.full_name|default:'Профиль' }}</h1>
       <p class="profile-hero__role">
         <span class="badge badge--accent">{% firstof role.name p.role.name current_role.name 'Студент' %}</span>
@@ -151,7 +150,7 @@
                 <input class="input" id="contactLabel{{ contact.pk }}" type="text" name="label" maxlength="60" autocomplete="off" value="{{ contact.label }}" placeholder="например, «личный»">
               </label>
               <label class="profile-field__check" for="contactPrimary{{ contact.pk }}">
-                <input id="contactPrimary{{ contact.pk }}" type="checkbox" name="is_primary" value="1"{% if contact.is_primary %} checked{% endif %}>
+                <input id="contactPrimary{{ contact.pk }}" class="checkbox" type="checkbox" name="is_primary" value="1"{% if contact.is_primary %} checked{% endif %}>
                 <span>Основной контакт</span>
               </label>
             </div>
@@ -203,7 +202,7 @@
             <input class="input" id="contactLabelNew" type="text" name="label" maxlength="60" autocomplete="off" placeholder="например, «личный»">
           </label>
           <label class="profile-field__check" for="contactPrimaryNew">
-            <input id="contactPrimaryNew" type="checkbox" name="is_primary" value="1">
+            <input id="contactPrimaryNew" class="checkbox" type="checkbox" name="is_primary" value="1">
             <span>Основной контакт</span>
           </label>
         </div>
@@ -385,9 +384,10 @@
       {% endfor %}
     </ol>
     {% else %}
-    <div class="profile-empty">
-      <b>Перемещений не было</b>
-      <p>Здесь появится история поступления, смены группы, направления и института.</p>
+    <div class="profile-empty profile-empty--history">
+      <span class="profile-empty__label mono">нет записей</span>
+      <b>История перемещений появится после назначения группы</b>
+      <p>Здесь будут поступление, переводы между группами и смена направления обучения.</p>
     </div>
     {% endif %}
   </section>

@@ -1,12 +1,197 @@
 {% extends 'base.html' %}
-{% block title %}Студенты{% endblock %}
+{% load static %}
+
+{% block title %}Пользователи{% endblock %}
+
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/users.css' %}">{% endblock %}
+
 {% block content %}
+<div class="view view--users">
+
 <header class="page-head">
   <p class="mono dim">личный кабинет</p>
-  <h1>Студенты</h1>
-  <p>Список студентов с группами и зачётными книжками.</p>
+  <h1>Пользователи</h1>
+  <p>Все учётные записи: роль, группа, курс и институт. Откройте пользователя, чтобы посмотреть профиль без возможности правки.</p>
 </header>
+
 <section class="panel">
-  {% include 'partials/empty.html' with empty_title="Раздел в разработке" empty_hint="Таблица студентов с поиском и фильтром по группе — в разработке." empty_icon="students" %}
+  <div class="panel__head">
+    <div class="panel__title">
+      <span class="panel__num mono">01</span>
+      <h2>Фильтры</h2>
+    </div>
+    <span class="mono dim">найдено {{ filtered_count }} из {{ total_count }}</span>
+  </div>
+
+  <form class="users-filters" method="get" action="">
+    <label class="field users-search" for="usersQuery">
+      <span class="field__label mono">Поиск</span>
+      <input class="input" id="usersQuery" type="search" name="q" value="{{ query }}" placeholder="ФИО, логин, почта, зачётка">
+    </label>
+
+    <details class="users-filter">
+      <summary class="users-filter__head">
+        <span class="users-filter__label mono">Роль</span>
+        <span class="users-filter__value">{% if selected_role_ids %}выбрано {{ selected_role_ids|length }}{% else %}все{% endif %}</span>
+      </summary>
+      <div class="users-filter__panel">
+        {% for role in roles %}
+        <label class="check users-filter__check">
+          <input type="checkbox" name="role" value="{{ role.id }}"{% if role.id in selected_role_ids %} checked{% endif %}>
+          <span>{{ role.name }}</span>
+        </label>
+        {% empty %}
+        <p class="users-filter__empty mono">ролей пока нет</p>
+        {% endfor %}
+      </div>
+    </details>
+
+    <details class="users-filter">
+      <summary class="users-filter__head">
+        <span class="users-filter__label mono">Группа</span>
+        <span class="users-filter__value">{% if selected_group_ids %}выбрано {{ selected_group_ids|length }}{% else %}все{% endif %}</span>
+      </summary>
+      <div class="users-filter__panel">
+        {% for group in groups %}
+        <label class="check users-filter__check">
+          <input type="checkbox" name="group" value="{{ group.id }}"{% if group.id in selected_group_ids %} checked{% endif %}>
+          <span>{{ group.code }}</span>
+        </label>
+        {% empty %}
+        <p class="users-filter__empty mono">групп пока нет</p>
+        {% endfor %}
+      </div>
+    </details>
+
+    <details class="users-filter">
+      <summary class="users-filter__head">
+        <span class="users-filter__label mono">Курс</span>
+        <span class="users-filter__value">{% if selected_course_ids %}выбрано {{ selected_course_ids|length }}{% else %}все{% endif %}</span>
+      </summary>
+      <div class="users-filter__panel">
+        {% for course in courses %}
+        <label class="check users-filter__check">
+          <input type="checkbox" name="course" value="{{ course }}"{% if course in selected_course_ids %} checked{% endif %}>
+          <span>{{ course }} курс</span>
+        </label>
+        {% empty %}
+        <p class="users-filter__empty mono">курсов пока нет</p>
+        {% endfor %}
+      </div>
+    </details>
+
+    <details class="users-filter">
+      <summary class="users-filter__head">
+        <span class="users-filter__label mono">Институт</span>
+        <span class="users-filter__value">{% if selected_institutes %}выбрано {{ selected_institutes|length }}{% else %}все{% endif %}</span>
+      </summary>
+      <div class="users-filter__panel users-filter__panel--wide">
+        {% for institute in institutes %}
+        <label class="check users-filter__check">
+          <input type="checkbox" name="institute" value="{{ institute }}"{% if institute in selected_institutes %} checked{% endif %}>
+          <span>{{ institute }}</span>
+        </label>
+        {% empty %}
+        <p class="users-filter__empty mono">институтов пока нет</p>
+        {% endfor %}
+      </div>
+    </details>
+
+    <div class="users-age">
+      <span class="field__label mono">Возраст</span>
+      <div class="users-age__row">
+        <label class="users-age__field">
+          <span class="visually-hidden">Возраст от</span>
+          <input class="input" type="number" name="age_min" min="0" max="150" inputmode="numeric" placeholder="от" value="{{ age_min }}">
+        </label>
+        <span class="users-age__dash mono" aria-hidden="true">—</span>
+        <label class="users-age__field">
+          <span class="visually-hidden">Возраст до</span>
+          <input class="input" type="number" name="age_max" min="0" max="150" inputmode="numeric" placeholder="до" value="{{ age_max }}">
+        </label>
+      </div>
+    </div>
+
+    <label class="field users-sort" for="usersSort">
+      <span class="field__label mono">Сортировка</span>
+      <select class="select" id="usersSort" name="sort">
+        {% for value, label in sort_options %}
+        <option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="field users-dir" for="usersDir">
+      <span class="field__label mono">Порядок</span>
+      <select class="select" id="usersDir" name="dir">
+        <option value="asc"{% if dir == 'asc' %} selected{% endif %}>по возрастанию</option>
+        <option value="desc"{% if dir == 'desc' %} selected{% endif %}>по убыванию</option>
+      </select>
+    </label>
+
+    <div class="users-actions">
+      <button class="btn btn--accent btn--sm" type="submit">Применить</button>
+      <a class="btn btn--ghost btn--sm" href="{% url 'accounts:students' %}">Сбросить</a>
+    </div>
+  </form>
 </section>
+
+<section class="panel">
+  <div class="panel__head">
+    <div class="panel__title">
+      <span class="panel__num mono">02</span>
+      <h2>Список пользователей</h2>
+    </div>
+    <span class="mono dim">показано {{ filtered_count }}</span>
+  </div>
+
+  {% if profiles %}
+  <div class="table-wrap">
+    <table class="data-table users-table">
+      <thead>
+        <tr>
+          <th><a class="users-sort-link" href="{% querystring sort='name' dir=next_dir.name %}">ФИО{% if sort == 'name' %} <span aria-hidden="true">{% if dir == 'asc' %}↑{% else %}↓{% endif %}</span>{% endif %}</a></th>
+          <th><a class="users-sort-link" href="{% querystring sort='role' dir=next_dir.role %}">Роль{% if sort == 'role' %} <span aria-hidden="true">{% if dir == 'asc' %}↑{% else %}↓{% endif %}</span>{% endif %}</a></th>
+          <th><a class="users-sort-link" href="{% querystring sort='group' dir=next_dir.group %}">Группа{% if sort == 'group' %} <span aria-hidden="true">{% if dir == 'asc' %}↑{% else %}↓{% endif %}</span>{% endif %}</a></th>
+          <th><a class="users-sort-link" href="{% querystring sort='course' dir=next_dir.course %}">Курс{% if sort == 'course' %} <span aria-hidden="true">{% if dir == 'asc' %}↑{% else %}↓{% endif %}</span>{% endif %}</a></th>
+          <th><a class="users-sort-link" href="{% querystring sort='institute' dir=next_dir.institute %}">Институт{% if sort == 'institute' %} <span aria-hidden="true">{% if dir == 'asc' %}↑{% else %}↓{% endif %}</span>{% endif %}</a></th>
+          <th class="ta-r"><a class="users-sort-link" href="{% querystring sort='age' dir=next_dir.age %}">Возраст{% if sort == 'age' %} <span aria-hidden="true">{% if dir == 'asc' %}↑{% else %}↓{% endif %}</span>{% endif %}</a></th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for profile in profiles %}
+        <tr>
+          <td>
+            <div class="users-person">
+              <span class="users-avatar" aria-hidden="true">
+                {% if profile.photo %}<img src="{{ profile.photo.url }}" alt="">
+                {% else %}{{ profile.user.last_name|slice:':1' }}{{ profile.user.first_name|slice:':1' }}{% endif %}
+              </span>
+              <span class="users-person__body">
+                <a class="users-person__name" href="{% url 'accounts:user_profile' profile.user_id %}">{{ profile.display_name }}</a>
+                <span class="cell-sub">@{{ profile.user.username }}{% if profile.user.email %} · {{ profile.user.email }}{% endif %}</span>
+              </span>
+            </div>
+          </td>
+          <td>{% if profile.role %}<span class="badge{% if profile.role.is_developer %} badge--accent{% endif %}">{{ profile.role.name }}</span>{% else %}<span class="dim">—</span>{% endif %}</td>
+          <td class="mono">{{ profile.group.code|default:'—' }}</td>
+          <td class="mono">{{ profile.course|default:'—' }}</td>
+          <td class="users-institute">{{ profile.institute|default:'—' }}</td>
+          <td class="ta-r mono">{% if profile.age %}{{ profile.age }}{% else %}—{% endif %}</td>
+          <td class="ta-r"><a class="btn btn--ghost btn--sm" href="{% url 'accounts:user_profile' profile.user_id %}">Открыть</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <b>Пользователи не найдены</b>
+    <p>Измените условия поиска или сбросьте фильтры.</p>
+  </div>
+  {% endif %}
+</section>
+
+</div>
 {% endblock %}

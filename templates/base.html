@@ -72,9 +72,9 @@
       <span class="cab-nav__lbl">Профиль</span>
     </button>
     {% if perms.can_manage_users %}
-    <button class="cab-nav__item" type="button" data-href="{% url 'accounts:students' %}" {% if request.path == '/manage/students/' %}aria-current="page"{% endif %} data-tip="Студенты" style="--i: 8">
+    <button class="cab-nav__item" type="button" data-href="{% url 'accounts:students' %}" {% if request.path == '/manage/students/' %}aria-current="page"{% endif %} data-tip="Пользователи" style="--i: 8">
       <svg class="cab-nav__icon cab-nav__icon--students" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="9" cy="9" r="3"/><circle cx="16.5" cy="10" r="2.4"/><path d="M3.5 19.5c1-3 3-4.5 5.5-4.5s4.5 1.5 5.5 4.5"/><path d="M14.8 15.2c1.9.3 3.6 1.4 4.7 4.3"/></svg>
-      <span class="cab-nav__lbl">Студенты</span>
+      <span class="cab-nav__lbl">Пользователи</span>
     </button>
     {% endif %}
     <form method="post" action="{% url 'accounts:logout' %}" class="cab-nav__logout">

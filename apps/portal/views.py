@@ -74,6 +74,11 @@ def _group_meta(code, groups):
     }
 
 
+def _course_label(value):
+    """Курс в человеческом виде: 1 → «1 курс», пусто → «—»."""
+    return f'{value} курс' if value else '—'
+
+
 def profile_history_events(profile):
     """Хронология перемещений: сначала поступление, затем переводы.
 
@@ -126,7 +131,7 @@ def profile_history_events(profile):
         if meta.get('program'):
             notes.append(f"Направление: {meta['program']}")
         if meta.get('course'):
-            notes.append(f"{meta['course']} курс")
+            notes.append(_course_label(meta['course']))
         events.append({
             'kind': 'enrollment',
             'label': 'Поступление',
@@ -161,7 +166,7 @@ def profile_history_events(profile):
                 )
             if before.get('course') != after.get('course'):
                 notes.append(
-                    f"Курс: {before.get('course') or '—'} → {after.get('course') or '—'}"
+                    f"{_course_label(before.get('course'))} → {_course_label(after.get('course'))}"
                 )
             if not notes and record.comment:
                 notes = [line.strip() for line in record.comment.splitlines() if line.strip()]

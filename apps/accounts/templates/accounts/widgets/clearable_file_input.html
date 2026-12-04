@@ -9,7 +9,7 @@
   <a class="profile-edit__current-link" href="{{ widget.value.url }}">{{ widget.value.name|cut:"profiles/" }}</a>
   {% if not widget.required %}
     <label class="profile-edit__clear" for="{{ widget.checkbox_id }}">
-      <input type="checkbox" name="{{ widget.checkbox_name }}" id="{{ widget.checkbox_id }}">
+      <input class="checkbox" type="checkbox" name="{{ widget.checkbox_name }}" id="{{ widget.checkbox_id }}">
       <span>удалить</span>
     </label>
   {% endif %}

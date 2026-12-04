@@ -76,7 +76,7 @@
             {% for kind, label, weight in row.cells %}
             <td class="ta-c"><input class="input input--num" type="number" min="0" max="100" name="kw_{{ n }}_{{ kind }}" value="{{ weight }}"></td>
             {% endfor %}
-            <td class="ta-c"><input type="checkbox" name="closed_{{ n }}" value="1" {% if row.point.closed %}checked{% endif %}></td>
+            <td class="ta-c"><input class="checkbox" type="checkbox" name="closed_{{ n }}" value="1" {% if row.point.closed %}checked{% endif %}></td>
           </tr>
           {% endwith %}
           {% endfor %}

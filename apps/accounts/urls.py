@@ -28,4 +28,6 @@ urlpatterns = [
     path('role-requests/<int:request_id>/<str:action>/', views.role_request_review, name='role_request_review'),
     path('manage/students/', views.manage_students, name='students'),
     path('manage/students/<int:user_id>/', views.manage_student_update, name='student_update'),
+    # Профиль любого пользователя — только просмотр, без форм изменения.
+    path('manage/users/<int:user_id>/', views.user_profile, name='user_profile'),
 ]
