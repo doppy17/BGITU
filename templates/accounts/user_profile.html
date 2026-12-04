@@ -11,7 +11,7 @@
 <header class="page-head">
   <p class="mono dim"><a href="{% url 'accounts:students' %}">пользователи</a> · профиль</p>
   <h1>{{ profile.display_name }}</h1>
-  <p>Полный профиль: данные, роли и контакты{% if not is_guest %}, студенческий билет, успеваемость и история{% endif %}. Правки сохраняются сразу.</p>
+  <p>Полный профиль: данные, роли и контакты{% if not is_guest %}, студенческий билет, успеваемость и история{% endif %}. Изменения сохраняются после нажатия «Сохранить».</p>
 </header>
 
 <section class="panel uprofile-hero" aria-labelledby="uprofileName">
