@@ -13,6 +13,10 @@ from apps.accounts.performance import performance_by_semester, total_average
 from apps.accounts.permissions import get_role
 from apps.education.models import Enrollment, Grade, Group
 from apps.education.rating import course_rating
+from apps.portal.stipends import SOURCE_SHORT as stipend_source_short
+from apps.portal.stipends import SOURCE_TITLE as stipend_source_title
+from apps.portal.stipends import SOURCE_URL as stipend_source_url
+from apps.portal.stipends import forecast as stipend_forecast
 
 
 def home(request):
@@ -28,7 +32,21 @@ def numeric_average(grades):
 
 @login_required
 def stipendia_view(request):
-    return render(request, 'portal/stipendia.html')
+    """Стипендия: прогноз по успеваемости, условия назначения и советы."""
+    user = request.user
+    profile, _ = Profile.objects.get_or_create(user=user)
+    grades = (
+        Grade.objects.filter(student=user)
+        .select_related('course')
+        .order_by('course__semester', 'course__title')
+    )
+    return render(request, 'portal/stipendia.html', {
+        'profile': profile,
+        'forecast': stipend_forecast(profile, grades),
+        'source_short': stipend_source_short,
+        'source_title': stipend_source_title,
+        'source_url': stipend_source_url,
+    })
 
 
 def study_overview(user):

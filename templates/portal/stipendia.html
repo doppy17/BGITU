@@ -1,12 +1,187 @@
 {% extends 'base.html' %}
+{% load bgitu %}
 {% block title %}Стипендия{% endblock %}
 {% block content %}
+
 <header class="page-head">
-  <p class="mono dim">личный кабинет</p>
+  <p class="mono dim">личный кабинет{% if forecast.semester_label %} · {{ forecast.semester_label }}{% endif %}</p>
   <h1>Стипендия</h1>
-  <p>Стипендии, надбавки и статусы выплат.</p>
+  <p>Расчёт по успеваемости, условия назначения и что сделать, чтобы получать больше.</p>
 </header>
+
+{% if forecast.is_student %}
 <section class="panel">
-  {% include 'partials/empty.html' with empty_title="Раздел в разработке" empty_hint="Расчёт появится, когда подключим бухгалтерские данные, — пока раздел пустой." empty_icon="overview" %}
+  <div class="panel__head">
+    <div class="panel__title">
+      <span class="panel__num mono">01</span>
+      <h2>Расчёт за {% if forecast.semester_label %}{{ forecast.semester_label }}{% else %}сессию{% endif %}</h2>
+    </div>
+    <span class="mono dim">прогноз · не бухгалтерское начисление</span>
+  </div>
+
+  <div class="stip-top">
+    <div>
+      <p class="mono dim">начисление за месяц</p>
+      <p class="muted" style="margin-top:8px;max-width:52ch">
+        Сумма пересчитывается при изменении условий ниже. Ставки — {{ source_short }}{% if forecast.average is not None %}; средний балл {{ forecast.average|ru_num }}{% endif %}.
+      </p>
+    </div>
+    <p class="stip-total"><span id="stipTotal" aria-live="polite" aria-atomic="true">{{ forecast.total|money }}</span> ₽<small>предполагаемая сумма в месяц</small></p>
+  </div>
+
+  <div class="stip-rows">
+    {% for row in forecast.rows %}
+      <div class="stip-row">
+        <span>
+          {{ row.title }}
+          <small>{{ row.note }}</small>
+        </span>
+        <b>{% if row.amount %}{{ row.amount|money }} ₽{% else %}—{% endif %}</b>
+      </div>
+    {% endfor %}
+    <div class="stip-row stip-row--sum">
+      <span>итого с выбранными доплатами</span>
+      <b id="stipSumTotal" aria-live="polite">{{ forecast.total|money }} ₽</b>
+    </div>
+  </div>
+
+  <div class="stip-controls">
+    <p class="mono dim stip-controls__label">дополнительные выплаты</p>
+    {% for row in forecast.rows %}
+      {% if row.toggle %}
+        <label class="check">
+          <input type="checkbox" data-stip-add="{{ row.amount }}"{% if row.status == 'no' %} disabled{% endif %}>
+          <span>{{ row.title }}<small>{{ row.reason }}</small></span>
+        </label>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <p class="stip-hint"><b>Что дальше:</b> {{ forecast.summary }} {{ forecast.hint }}</p>
 </section>
+
+<section class="panel">
+  <div class="panel__head">
+    <div class="panel__title">
+      <span class="panel__num mono">02</span>
+      <h2>Условия и статусы</h2>
+    </div>
+    <span class="mono dim">{{ forecast.form_label|default:'форма обучения не указана' }}{% if forecast.course %} · {{ forecast.course }} курс{% endif %}</span>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table stip-check">
+      <thead>
+        <tr>
+          <th>Критерий</th>
+          <th>Значение</th>
+          <th class="ta-r">Статус</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for check in forecast.checks %}
+          <tr>
+            <td>{{ check.title }}</td>
+            <td>{{ check.value }}{% if check.hint %}<small class="cell-sub">{{ check.hint }}</small>{% endif %}</td>
+            <td class="ta-r"><span class="ov-badge {{ check.status_class }}">{{ check.status_label }}</span></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel__head">
+    <div class="panel__title">
+      <span class="panel__num mono">03</span>
+      <h2>Как увеличить</h2>
+    </div>
+    <span class="mono dim">по убыванию эффекта</span>
+  </div>
+  <div class="stip-tips">
+    {% for tip in forecast.tips %}
+      <div class="task">
+        <span class="mono dim stip-tips__num">{{ forloop.counter|stringformat:'02d' }}</span>
+        <div class="task__text">
+          <b>{{ tip.title }}</b>
+          <small>{{ tip.action }}</small>
+          {% if tip.deadline %}<small class="dim">приём заявлений: {{ tip.deadline }}</small>{% endif %}
+        </div>
+        <span class="stip-tips__sum">
+          {% if tip.amount %}<b>+{{ tip.amount|money }} ₽</b>{% else %}<b>{{ tip.effect }}</b>{% endif %}
+          <small>{% if tip.amount %}{{ tip.effect }}{% else %}без доплаты{% endif %}</small>
+        </span>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% else %}
+<section class="panel">
+  {% include 'partials/empty.html' with empty_title="Стипендия считается для студентов" empty_hint="Раздел показывает прогноз по успеваемости и советы по выплатам. Для преподавателей и сотрудников он не применяется — откройте его под студенческой ролью." empty_icon="students" %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel__head">
+    <div class="panel__title">
+      <span class="panel__num mono">{% if forecast.is_student %}04{% else %}02{% endif %}</span>
+      <h2>Ставки и основания</h2>
+    </div>
+    <a class="link-btn mono" href="{{ source_url }}" target="_blank" rel="noopener">bgitu.ru · стипендии</a>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Вид выплаты</th>
+          <th class="ta-r">₽ в месяц</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rate in forecast.rates %}
+          <tr>
+            <td>{{ rate.title }}<small class="cell-sub">{{ rate.note }}</small></td>
+            <td class="ta-r">{{ rate.amount|money }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="panel-foot">
+    <p class="panel-note">
+      Ставки — {{ source_title }}. Стипендии индексируются: актуальные суммы
+      на текущий семестр подтверждает деканат. Повышенную стипендию сверх
+      надбавки устанавливает стипендиальная комиссия — не более 10 % от
+      получающих академическую.
+    </p>
+    <ul class="stip-links">
+      {% for source in forecast.sources %}
+        <li><a href="{{ source.url }}" target="_blank" rel="noopener">{{ source.title }}</a></li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const adds = [...document.querySelectorAll('[data-stip-add]')];
+  const totalEl = document.getElementById('stipTotal');
+  const sumEl = document.getElementById('stipSumTotal');
+  const base = {{ forecast.total|default:0 }};
+  if (!totalEl || !adds.length) return;
+  const fmt = (value) => String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+  const render = () => {
+    const sum = adds.reduce(
+      (acc, box) => acc + (box.checked ? Number(box.dataset.stipAdd) || 0 : 0),
+      base,
+    );
+    totalEl.textContent = fmt(sum);
+    if (sumEl) sumEl.textContent = fmt(sum) + ' \u20bd';
+  };
+  adds.forEach((box) => box.addEventListener('change', render));
+  render();
+})();
+</script>
 {% endblock %}

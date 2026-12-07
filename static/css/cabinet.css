@@ -432,6 +432,26 @@ body.is-subview .cab-hero__meta { margin-top: 14px; }
 }
 .stip-hint b { color: var(--text); font-weight: 600; }
 
+.stip-controls__label { grid-column: 1 / -1; margin-bottom: -4px; }
+.stip-tips { display: grid; }
+.stip-tips .task { align-items: center; }
+.stip-tips__num { align-self: flex-start; }
+.stip-tips__sum { text-align: right; white-space: nowrap; }
+.stip-tips__sum b { display: block; font: 600 1rem/1.2 var(--font-text); font-variant-numeric: tabular-nums; }
+.stip-tips__sum small { display: block; margin-top: 3px; color: var(--text-faint); font-size: 0.75rem; }
+.stip-check td:last-child { white-space: nowrap; }
+.stip-links { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.stip-links a { color: var(--accent-text); font-size: 0.8125rem; }
+.stip-links a:hover { color: var(--accent-text-hover); }
+
+@media (max-width: 720px) {
+  .stip-top { grid-template-columns: minmax(0, 1fr); }
+  .stip-total { text-align: left; }
+  .stip-controls { grid-template-columns: minmax(0, 1fr); }
+  .stip-tips .task { align-items: flex-start; }
+  .stip-tips__sum { text-align: left; }
+}
+
 /* ---------- Чек-лист ---------- */
 .task-progress { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
 .task-progress__bar { flex: 1; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }

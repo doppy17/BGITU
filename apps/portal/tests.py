@@ -176,8 +176,7 @@ class NavCompositionTests(TestCase):
     def test_remaining_sections_are_wip(self):
         """Оставшиеся разделы-заглушки, включая «Обзор», в режиме «в разработке»."""
         self.client.force_login(self.dev)
-        for url in ('/cabinet/', '/cabinet/grades/', '/works/',
-                    '/roles/', '/cabinet/stipendia/'):
+        for url in ('/cabinet/', '/cabinet/grades/', '/works/', '/roles/'):
             response = self.client.get(url)
             self.assertEqual(response.status_code, 200, url)
             self.assertContains(response, 'Раздел в разработке')
@@ -198,7 +197,7 @@ class NavCompositionTests(TestCase):
     def test_empty_state_is_a_component(self):
         """Пустое состояние — единый партиал с иконкой, заголовком и действием."""
         self.client.force_login(self.dev)
-        response = self.client.get('/cabinet/stipendia/')
+        response = self.client.get('/roles/')
         self.assertContains(response, 'empty empty--card')
         self.assertContains(response, 'empty__mark')
 
